@@ -67,7 +67,7 @@ def fill(d, text):
 
 
 # --- Castel -----------------------------------------------------------------
-def castel(web, known):
+def castel(web, known, **opts):
     seen = set()
     for page in range(1, 8):
         s = BeautifulSoup(web.get(f"https://castel-immobilier.fr/fr/ventes?page={page}"), "lxml")
@@ -122,7 +122,7 @@ def nuxt(page):
     raise ValueError("LeSiteImmo payload changed")
 
 
-def lesiteimmo(web, known):
+def lesiteimmo(web, known, **opts):
     base, seen = "https://www.lesiteimmo.com/acheter/maison/chambery-73000", set()
     for page in range(1, 8):
         t = web.get(base + (f"?page={page}" if page > 1 else ""))
@@ -163,7 +163,7 @@ def lesiteimmo(web, known):
 
 
 # --- Laforêt ------------------------------------------------------------------
-def laforet(web, known):
+def laforet(web, known, **opts):
     t = web.get("https://www.laforet.com/ville/achat-maison-chambery-73000")
     s = BeautifulSoup(t, "lxml")
     for a in s.select('a[href*="/acheter/chambery/maison-"]'):
@@ -190,7 +190,7 @@ def laforet(web, known):
 
 
 # --- Square Habitat -------------------------------------------------------------
-def squarehabitat(web, known):
+def squarehabitat(web, known, **opts):
     base = "https://www.squarehabitat.fr"
     t = web.get(base + "/annonces/achat/bien/maison/immobilier/auvergne-rhone-alpes/savoie/chambery-73000")
     for href in uniq(re.findall(r'href="(/[^"]+/achat-ancien/maison/chambery/[0-9a-f-]{36})"', t)):
@@ -214,7 +214,7 @@ def squarehabitat(web, known):
 
 
 # --- FNAIM ------------------------------------------------------------------------
-def fnaim(web, known):
+def fnaim(web, known, **opts):
     base = "https://www.fnaim.fr"
     s = BeautifulSoup(web.get(base + "/liste-annonces-immobilieres/17-acheter-maison-chambery-73000.htm"), "lxml")
     for li in s.select("ul.liste > li.item"):
@@ -239,7 +239,7 @@ def fnaim(web, known):
 
 
 # --- Espaces Atypiques ------------------------------------------------------------
-def espaces_atypiques(web, known):
+def espaces_atypiques(web, known, **opts):
     seen = set()
     for page in range(1, 6):
         t = web.get("https://www.espaces-atypiques.com/savoie/" + (f"page/{page}/" if page > 1 else ""))
@@ -269,7 +269,7 @@ def espaces_atypiques(web, known):
 
 
 # --- Barnes -----------------------------------------------------------------------
-def barnes(web, known):
+def barnes(web, known, **opts):
     base = "https://www.barnes-montblanc.com"
     t = web.get(base + "/achat-immobilier-luxe/chambery-73000")
     for href in uniq(h.split("?")[0] for h in re.findall(r'href="(/achat-immobilier-luxe/chambery-73000/[^"]+)"', t)):
@@ -289,7 +289,7 @@ def barnes(web, known):
 
 
 # --- Orpi -------------------------------------------------------------------------
-def orpi(web, known):
+def orpi(web, known, **opts):
     base = "https://www.orpi.com"
     t = web.get(base + "/annonces-immobilieres-chambery/vente-maison/")
     for href in uniq(re.findall(r'href="(/annonce-vente-maison-[^"?]+)', t)):
@@ -318,5 +318,48 @@ def leboncoin(payload):
                    photos=[f"https://img.leboncoin.fr/api/v1/lbcpb1/images/{i}?rule=ad-large" for i in a.get("img", [])])
 
 
+# --- Notaires de France (official portal of French notaries) ---------------
+NOTAIRES = "https://www.immobilier.notaires.fr/pub-services/inotr-www-annonces/v1/annonces"
+STATE = {"BON_ETAT": "bon état", "TRES_BON_ETAT": "très bon état", "RENOVE": "rénové", "NEUF": "neuf",
+         "RAFRAICHIR": "à rafraîchir", "TRAVAUX": "travaux à prévoir", "A_RENOVER": "à rénover", "RENOVER": "à rénover"}
+
+
+def notaires(web, known, departements=("73",), transactions=("VENTE", "VNI", "VAE"), communes=("chambery",), **opts):
+    """Its API gives the real commune (INSEE code), so agencies' wishful labels do not apply here."""
+    for dep in departements:
+        page = 1
+        while True:
+            r = json.loads(web.get(f"{NOTAIRES}?page={page}&parPage=100&typeBiens=MAI&departements={dep}&typeTransactions={','.join(transactions)}"))
+            for a in r["annonceResumeDto"]:
+                if norm(a.get("communeNom")).replace(" ", "-") not in communes:  # the true commune, so other towns are skipped
+                    continue
+                pid = str(a["annonceId"])
+                d = dict(source_id=pid, url=a["urlDetailAnnonceFr"], city=a.get("communeNom"), agency="Notaire",
+                         price=a.get("prixTotal") or a.get("prixAffiche"), surface=to_int(a.get("surface")), land=a.get("surfaceTerrain"),
+                         rooms=a.get("nbPieces"), bedrooms=a.get("nbChambres"), posted=(a.get("dateCreation") or "")[:10] or None,
+                         title=(a.get("descriptionFr") or "").split("\n")[0][:140],  # photos come from the detail page; None keeps the stored ones
+                         photos=None if pid in known else [a["urlPhotoPrincipale"]] if a.get("urlPhotoPrincipale") else [],
+                         dpe_date=a.get("dateRealisationDpe"))
+                if a["typeTransaction"] != "VENTE":
+                    d["title"] = ("Vente interactive – " if a["typeTransaction"] == "VNI" else "Enchères – ") + d["title"]
+                if pid not in known:
+                    x = json.loads(web.get(f"{NOTAIRES}/{pid}"))
+                    m = (x.get("bien") or {}).get("maison") or {}
+                    v = x.get("vente") or {}
+                    desc = next((t.get("descLongue") for t in v.get("descriptions", []) if t.get("langue") == "fr"), None)
+                    d.update(description=desc or a.get("descriptionFr"), conso=m.get("consommation"), ges=m.get("emissionGes"),
+                             dpe=m.get("consommationClasse"), dpe_date=m.get("dateRealisationDpe"), condition=STATE.get(m.get("etat")),
+                             district=None if (m.get("quartierNom") or "").startswith("PROCHE") else (m.get("quartierNom") or "").title() or None,
+                             land=m.get("surfaceTerrain") or d["land"], surface=to_int(m.get("surfaceHabitable")) or d["surface"],
+                             photos=[p["urlHighestResolution"] for p in v.get("multimedias", []) if p.get("urlHighestResolution")][:20] or d["photos"])
+                    if desc:
+                        fill(d, desc)
+                yield d
+            if page >= r.get("nbPages", 1):
+                break
+            page += 1
+
+
 SOURCES = {"Castel": castel, "LeSiteImmo": lesiteimmo, "Laforêt": laforet, "Square Habitat": squarehabitat,
-           "FNAIM": fnaim, "Espaces Atypiques": espaces_atypiques, "Barnes": barnes, "Orpi": orpi}
+           "FNAIM": fnaim, "Espaces Atypiques": espaces_atypiques, "Barnes": barnes, "Orpi": orpi, "Notaires de France": notaires}
+READERS = {f.__name__: f for f in SOURCES.values()}

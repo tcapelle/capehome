@@ -81,3 +81,8 @@ def test_every_sighting_is_kept():
     assert [p[1] for p in pts] == [600000, 600000, 580000]
     h = db.houses(c, CFG)[0]
     assert h["first_price"] == 600000 and h["days_listed"] == 0
+
+
+def test_every_portal_in_config_has_a_reader():
+    from capehome.sources import READERS
+    assert all(p["reader"] in READERS for p in CFG["portals"]) and CFG["portals"][0]["name"] == "Notaires de France"

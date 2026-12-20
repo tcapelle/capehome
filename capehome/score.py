@@ -2,7 +2,7 @@ import json
 """Transparent scoring: location, garden, budget, style. Every number shown on the dashboard comes from here."""
 import math
 import re
-import tomllib
+import yaml
 from pathlib import Path
 
 from .parse import norm
@@ -50,7 +50,7 @@ def town(d):
 
 
 def config():
-    return tomllib.loads((ROOT / "config.toml").read_text())
+    return yaml.safe_load((ROOT / "config.yaml").read_text())
 
 
 def km(a, b, c, d):

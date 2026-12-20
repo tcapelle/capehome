@@ -9,6 +9,7 @@ PATH = ROOT / "data" / "capehome.db"
 FIELDS = ["source", "source_id", "url", "title", "description", "price", "surface", "land", "rooms", "bedrooms", "dpe", "year",
           "lat", "lng", "geo", "district", "city", "agency", "private", "condition", "posted", "has_garden", "photos", "conso", "ges", "dpe_date", "detail_v"]
 DETAIL_VERSION = 2  # raise it to make the next refresh read every detail page again
+OFFICIAL_TOWN = {"Notaires de France"}  # portals whose town comes from an official register, not the seller
 LOC = ["status", "address", "town", "lat", "lng", "note", "checked"]
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS houses(id INTEGER PRIMARY KEY, first_seen TEXT, status TEXT DEFAULT 'new', notes TEXT DEFAULT '',
@@ -138,7 +139,9 @@ def houses(c, cfg):
             m.update({k: cert[k] for k in ("conso", "ges", "dpe_date", "dpe")})
         m["loc"] = {k: h[f"loc_{k}"] for k in LOC}
         said = next((t for t in map(town, pool) if t), None) or (None if norm(m["city"]) == "chambery" else "ailleurs")
-        if m["loc"]["town"]:  # proven, whatever the ad claims
+        official = next((l["city"] for l in pool if l["source"] in OFFICIAL_TOWN), None)
+        if m["loc"]["town"] or official:  # proven, whatever the ad claims
+            m["loc"]["town"] = m["loc"]["town"] or official
             m["place"], m["town"] = ("in" if norm(m["loc"]["town"]) in cfg["search"]["communes"] else "out"), m["loc"]["town"]
         elif said:
             m["place"], m["town"] = ("in" if said in cfg["search"]["communes"] else "out"), None if said == "ailleurs" else said.title()

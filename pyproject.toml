@@ -3,7 +3,7 @@ name = "capehome"
 version = "0.1.0"
 description = "Personal house-search dashboard for Chambéry"
 requires-python = ">=3.11"
-dependencies = ["requests>=2.32", "beautifulsoup4>=4.12", "lxml>=5", "pillow>=10"]
+dependencies = ["requests>=2.32", "beautifulsoup4>=4.12", "lxml>=5", "pillow>=10", "pyyaml>=6"]
 
 [project.scripts]
 capehome = "capehome.cli:main"

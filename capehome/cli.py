@@ -7,18 +7,24 @@ from pathlib import Path
 from . import db
 from .parse import strip_accents
 from .score import ROOT, config
-from .sources import SOURCES, UA, Web, leboncoin
+from .sources import READERS, UA, Web, leboncoin
 
 
 def refresh(only=None):
-    c, web, problems = db.connect(), Web(), 0
-    for name, fn in SOURCES.items():
-        if only and name not in only:
+    c, problems = db.connect(), 0
+    for p in config()["portals"]:
+        name = p["name"]
+        if (only and name not in only) or not p.get("enabled", True):
+            continue
+        fn, web = READERS.get(p.get("reader")), Web(p.get("delay", 1.0))
+        if not fn:
+            print(f"  FAIL {name:18} no reader called {p.get('reader')!r} in capehome/sources.py")
+            problems += 1
             continue
         known = {r[0] for r in c.execute("SELECT source_id FROM listings WHERE source=? AND gone_at IS NULL AND detail_v=?", (name, db.DETAIL_VERSION))}
         had = c.execute("SELECT count(*) FROM listings WHERE source=? AND gone_at IS NULL", (name,)).fetchone()[0]
         try:
-            items = list(fn(web, known))
+            items = list(fn(web, known, communes=config()["search"]["communes"], **(p.get("options") or {})))
             bad = [i for i in items if not i.get("price") or not i.get("surface")]
             if not items and had:
                 raise ValueError(f"returned nothing but had {had} ads before: the page may have changed")

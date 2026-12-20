@@ -13,7 +13,7 @@ uv run capehome report --hours 26                      # new houses, price drops
 uv run pytest
 ```
 
-- **config.toml**: budget, works cost per m², weights, towns. **taste.md**: what "looks nice" means.
+- **config.yaml**: budget, works cost per m², weights, towns, and the list of portals to read (turn one off with `enabled: false`). **taste.md**: what "looks nice" means.
 - **Sources**: Castel, LeSiteImmo (many agencies), Laforêt, Square Habitat, FNAIM, Espaces Atypiques, Barnes, Orpi.
   One request per second; detail pages are read once. Foncia, Zimo, Capifrance, Optimhome and
   EtreProprio refuse automated access, so they are left alone.

@@ -1,0 +1,50 @@
+# Capehome settings. Re-open the dashboard after a change; the next refresh uses the new portal list.
+
+search:
+  communes: [chambery]      # real towns to accept; add e.g. jacob-bellecombette, barberaz
+  min_surface: 80           # m², drops tiny houses and flats in disguise
+  min_price: 150000         # below this it is an annexe, a plot or a scam
+  max_price: 1100000        # asking price; the real limit is the project budget
+
+centre: {lat: 45.5666, lng: 5.9229}   # Fontaine des Éléphants
+
+budget:
+  total: 1000000            # price + notary + works
+  notary_rate: 0.08         # same rate leboncoin uses for older houses
+
+works_per_m2:               # € per m² of living space
+  done: 150                 # the ad says renovated or very good condition, or built since 2000, or rated A/B
+  refresh: 2000
+  partial: 2000
+  full: 2000
+  unknown: 2000             # the ad says nothing: assume it needs work
+  dpe_fg_minimum: 2000      # rated F or G: needs work whatever the ad says
+
+weights: {location: 30, garden: 25, budget: 25, style: 20}   # sums to 100
+
+# Portals read on every refresh, in this order. Set enabled: false to skip one.
+# "reader" is the function in capehome/sources.py that understands that site; "options" are passed to it.
+# "delay" is the pause in seconds between two requests to the site (respect its robots.txt).
+portals:
+  - name: Notaires de France
+    reader: notaires
+    url: https://www.immobilier.notaires.fr
+    delay: 10               # the site's robots.txt asks for 10 s
+    options:
+      departements: ["73"]
+      transactions: [VENTE, VNI, VAE]   # classic sale, interactive sale (36h-immo), auction
+  - {name: Castel, reader: castel, url: https://castel-immobilier.fr}
+  - {name: LeSiteImmo, reader: lesiteimmo, url: https://www.lesiteimmo.com}   # many local agencies
+  - {name: Laforêt, reader: laforet, url: https://www.laforet.com}
+  - {name: Square Habitat, reader: squarehabitat, url: https://www.squarehabitat.fr}
+  - {name: FNAIM, reader: fnaim, url: https://www.fnaim.fr}
+  - {name: Espaces Atypiques, reader: espaces_atypiques, url: https://www.espaces-atypiques.com}
+  - {name: Barnes, reader: barnes, url: https://www.barnes-montblanc.com}
+  - {name: Orpi, reader: orpi, url: https://www.orpi.com}
+
+# Private sellers (no agency fees). Read through the browser because of its captcha, see README.
+leboncoin:
+  search_url: https://www.leboncoin.fr/recherche?category=9&locations=Chamb%C3%A9ry_73000&real_estate_type=1&owner_type=private
+
+# Sites that refuse automated reading. Listed so nobody wastes time on them; Capehome does not try.
+refused: [Foncia, Zimo, Capifrance, Optimhome, EtreProprio]
