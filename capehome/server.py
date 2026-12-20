@@ -1,0 +1,73 @@
+import json
+import re
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import db
+from .score import QUARTIERS, ROOT, config
+
+STATUSES = {"new", "shortlist", "visit", "rejected"}
+busy = threading.Lock()
+
+
+def run_refresh():
+    from .cli import refresh
+    try:
+        refresh()
+    finally:
+        busy.release()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, code, body, kind="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def local(self):  # refuse requests other websites could trigger
+        return re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d+)?", self.headers.get("Host", ""))
+
+    def do_GET(self):
+        if not self.local():
+            return self.reply(403, {"error": "local only"})
+        if self.path == "/":
+            return self.reply(200, (ROOT / "web" / "index.html").read_bytes(), "text/html")
+        if self.path == "/api/houses":
+            cfg, c = config(), db.connect()
+            runs = [dict(r) for r in c.execute("SELECT source, at, ok, found, error FROM runs r WHERE rowid=(SELECT max(rowid) FROM runs WHERE source=r.source)")]
+            return self.reply(200, {"houses": db.houses(c, cfg), "runs": runs, "config": cfg, "quartiers": {k: None for k in QUARTIERS}, "refreshing": busy.locked()})
+        m = re.fullmatch(r"/api/house/(\d+)/history", self.path)
+        if m:
+            return self.reply(200, {"ads": db.timeline(db.connect(), int(m[1]))})
+        self.reply(404, {"error": "not found"})
+
+    def do_POST(self):
+        if not self.local() or self.headers.get("Content-Type") != "application/json":
+            return self.reply(403, {"error": "local only"})
+        body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 100_000)) or b"{}")
+        if self.path == "/api/refresh":
+            if not busy.acquire(blocking=False):
+                return self.reply(409, {"error": "already refreshing"})
+            threading.Thread(target=run_refresh, daemon=True).start()
+            return self.reply(202, {"ok": True})
+        m = re.fullmatch(r"/api/house/(\d+)", self.path)
+        if not m or ("status" in body and body["status"] not in STATUSES):
+            return self.reply(400, {"error": "bad request"})
+        c = db.connect()
+        for k in ("status", "notes"):
+            if k in body:
+                c.execute(f"UPDATE houses SET {k}=? WHERE id=?", (str(body[k])[:5000], int(m[1])))
+        c.commit()
+        self.reply(200, {"ok": True})
+
+    def log_message(self, *a):
+        pass
+
+
+def serve(port):
+    print(f"Capehome dashboard: http://localhost:{port}", flush=True)
+    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

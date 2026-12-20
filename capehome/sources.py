@@ -1,0 +1,322 @@
+"""One function per website. Each yields plain dicts; a detail page is only fetched for ads not already known."""
+import base64
+import html
+import json
+import re
+import time
+from urllib.parse import urljoin
+
+import requests
+from bs4 import BeautifulSoup
+
+from .parse import find_dpe, find_land, find_year, first, norm, to_int
+
+UA = "capehome/0.1 (personal house search)"
+
+
+class Web:
+    def __init__(self, delay=1.0):
+        self.s = requests.Session()
+        self.s.headers.update({"User-Agent": UA, "Accept-Language": "fr-FR,fr;q=0.9"})
+        self.delay = delay
+
+    def get(self, url):
+        time.sleep(self.delay)
+        r = self.s.get(url, timeout=30)
+        r.raise_for_status()
+        if "charset" not in r.headers.get("content-type", "").lower():
+            r.encoding = "utf-8"
+        return r.text
+
+
+def soup_text(page, selector=None):
+    s = BeautifulSoup(page, "lxml")
+    for t in s(["script", "style", "svg", "header", "nav", "footer", "form"]):
+        t.decompose()
+    node = (s.select_one(selector) if selector else None) or s
+    return re.sub(r"\s+", " ", node.get_text(" ")).strip()
+
+
+def uniq(xs):
+    return list(dict.fromkeys(x for x in xs if x))
+
+
+def between(text, start, *ends):
+    """Text after `start` up to the nearest of `ends`."""
+    i = text.find(start)
+    if i < 0:
+        return ""
+    out = text[i + len(start):]
+    cuts = [out.find(e) for e in ends if out.find(e) > 0]
+    return out[:min(cuts)].strip() if cuts else out.strip()
+
+
+def energy(d, text):
+    """Exact figures, used to find the house's certificate in the public register."""
+    m = re.search(r"(\d{2,4})\s*kWh.{0,60}?(\d{1,3})\s*\*?\s*kg", text, re.S)
+    if m:
+        d["conso"], d["ges"] = int(m[1]), int(m[2])
+
+
+def fill(d, text):
+    d.setdefault("land", None)
+    d["land"] = d["land"] or find_land(text)
+    d["dpe"] = d.get("dpe") or find_dpe(text)
+    d["year"] = d.get("year") or find_year(text)
+    return d
+
+
+# --- Castel -----------------------------------------------------------------
+def castel(web, known):
+    seen = set()
+    for page in range(1, 8):
+        s = BeautifulSoup(web.get(f"https://castel-immobilier.fr/fr/ventes?page={page}"), "lxml")
+        items = [li for li in s.select("li.property") if li.get("data-property-id") not in seen]
+        if not items:
+            break
+        for li in items:
+            pid = li["data-property-id"]
+            seen.add(pid)
+            href = li.a["href"]
+            if "+maison+chambery+" not in href:
+                continue
+            url = urljoin("https://castel-immobilier.fr", href)
+            val = lambda c: to_int(li.select_one(c).get_text() if li.select_one(c) else None)
+            d = dict(source_id=pid, url=url, city="Chambéry", agency="Castel Immobilier",
+                     price=val("li.price"), rooms=val("li.room"), surface=val("li.area"),
+                     photos=uniq(i.get("data-src") for i in li.select("img"))[:12])
+            if pid not in known:
+                page_html = web.get(url)
+                t = soup_text(page_html)
+                d["title"] = t.split(" fr Facebook")[0][:140]
+                d["description"] = between(t, "Médias Contact", "Sommaire Référence") or between(t, "Contact ", "Mentions légales")
+                d["bedrooms"] = to_int(first(r"(\d+)\s+chambres", t))
+                label = " ".join(re.sub(r"<[^>]+>", " ", base64.b64decode(b).decode("utf8", "replace")) for b in re.findall(r"data:image/svg\+xml;base64,([A-Za-z0-9+/=]+)", page_html))
+                energy(d, re.sub(r"\s+", " ", label))
+                fill(d, between(t, "Médias Contact", "Contactez l'agence") or t)
+            yield d
+
+
+# --- LeSiteImmo (aggregates many agencies) ----------------------------------
+def nuxt(page):
+    m = re.search(r'<script[^>]*id="__NUXT_DATA__"[^>]*>(.*?)</script>', page, re.S)
+    arr = json.loads(m.group(1))
+
+    def get(i, depth=0):
+        if not isinstance(i, int) or i < 0 or depth > 7:
+            return None
+        v = arr[i]
+        if isinstance(v, dict):
+            return {k: get(x, depth + 1) for k, x in v.items()}
+        if isinstance(v, list):
+            if v and isinstance(v[0], str):
+                return get(v[1], depth + 1) if len(v) > 1 and isinstance(v[1], int) else None
+            return [get(x, depth + 1) for x in v]
+        return v
+
+    for i, v in enumerate(arr):
+        if isinstance(v, dict) and "price_history" in v and "gedeon_id" in v:
+            keep = ("title", "description", "price", "rooms", "bedrooms", "surface", "extras",
+                    "created_at", "address", "agency", "photos", "type", "price_history")
+            return {k: get(v[k]) for k in keep if k in v}
+    raise ValueError("LeSiteImmo payload changed")
+
+
+def lesiteimmo(web, known):
+    base, seen = "https://www.lesiteimmo.com/acheter/maison/chambery-73000", set()
+    for page in range(1, 8):
+        t = web.get(base + (f"?page={page}" if page > 1 else ""))
+        ads = []
+        for s in re.findall(r"<script[^>]*ld\+json[^>]*>(.*?)</script>", t, re.S):
+            j = json.loads(s)
+            if isinstance(j, dict) and j.get("mainEntity"):
+                ads = [x["item"] for x in j["mainEntity"]["itemListElement"]]
+        fresh = [a for a in ads if a["url"] not in seen and "/chambery-73000/" in a["url"]]
+        if not fresh:
+            break
+        for a in fresh:
+            seen.add(a["url"])
+            pid = a["url"].rsplit("/", 1)[1]
+            it = a["offers"]["itemOffered"]
+            d = dict(source_id=pid, url=a["url"], city="Chambéry", title=a.get("name") or it.get("name") or "Maison", price=to_int(a["offers"]["price"]),
+                     surface=to_int((it.get("floorSize") or {}).get("value")), rooms=it.get("numberOfRooms"),
+                     bedrooms=it.get("numberOfBedrooms"), agency=(a["offers"].get("seller") or {}).get("name"),
+                     posted=a.get("datePosted"))
+            if pid not in known:
+                n = nuxt(web.get(a["url"]))
+                ex = n.get("extras") or {}
+                d["description"] = (n.get("description") or {}).get("fr") or a.get("description")
+                d["photos"] = [p["url"] for p in n.get("photos") or []][:12]
+                d["dpe"] = ex.get("dpe_conso_en_lettre")
+                d["conso"], d["ges"], d["dpe_date"] = ex.get("dpe_conso_en"), ex.get("dpe_ges"), ex.get("dpe_date")
+                d["district"] = ex.get("quartier")
+                d["land"] = to_int(ex.get("surface_terrain"))
+                d["year"] = to_int(ex.get("annee_construction"))
+                d["has_garden"] = bool(ex.get("jardin"))
+                c = ((n.get("address") or {}).get("coordinates") or {}).get("coordinates")
+                if c and (n.get("address") or {}).get("line1"):  # without a street it is a default pin
+                    d["lng"], d["lat"], d["geo"] = c[0], c[1], "area"
+                fill(d, f"{d['title']}. {d['description']}")
+            yield d
+        if len(ads) < 20:
+            break
+
+
+# --- Laforêt ------------------------------------------------------------------
+def laforet(web, known):
+    t = web.get("https://www.laforet.com/ville/achat-maison-chambery-73000")
+    s = BeautifulSoup(t, "lxml")
+    for a in s.select('a[href*="/acheter/chambery/maison-"]'):
+        url = a["href"].split("#")[0]
+        if not a.h3:
+            continue
+        card = re.sub(r"\s+", " ", a.get_text(" "))
+        pid = url.rsplit("-", 1)[1]
+        d = dict(source_id=pid, url=url, city="Chambéry", agency="Laforêt", title="Maison " + between(card, "(73000)", "Cheminée", "Surf.")[:60],
+                 price=to_int(first(r"([\d\s\u00a0\u202f]{6,})€", card)), surface=to_int(first(r"(\d+) m²", card)),
+                 rooms=to_int(first(r"(\d+) pièce", card)), bedrooms=to_int(first(r"(\d+) chambre", card)),
+                 land=to_int(first(r"terrain\s*:\s*([\d\s\u00a0\u202f]+)", card)))
+        if pid not in known:
+            p = web.get(url)
+            x = soup_text(p)
+            d["description"] = between(x, " Description ", "Honoraires à la charge", "Mentions légales")
+            d["year"] = to_int(first(r"Ann\. const\. : (\d{4})", x))
+            d["photos"] = uniq(re.findall(r'https://laforetbusiness[^"\s&]+?\.jpg', p))[:12]
+            m = re.search(r'lat&quot;:([\d.]+),&quot;lng&quot;:([\d.]+)', p)
+            if m:
+                d["lat"], d["lng"], d["geo"] = float(m[1]), float(m[2]), "area"
+            fill(d, d["description"])
+        yield d
+
+
+# --- Square Habitat -------------------------------------------------------------
+def squarehabitat(web, known):
+    base = "https://www.squarehabitat.fr"
+    t = web.get(base + "/annonces/achat/bien/maison/immobilier/auvergne-rhone-alpes/savoie/chambery-73000")
+    for href in uniq(re.findall(r'href="(/[^"]+/achat-ancien/maison/chambery/[0-9a-f-]{36})"', t)):
+        # the price lives on the detail page, and there are only a handful of ads
+        p = web.get(base + href)
+        field = lambda k: first(rf'"{k}":"?([^",}}]+)', p)
+        desc = first(r'"texteAnnonce":"((?:[^"\\]|\\.)*)"', p)
+        desc = re.sub(r"<[^>]+>", " ", json.loads(f'"{desc}"')) if desc else ""
+        ids = uniq(re.findall(r'"type":"Photo"[^}]*?"externalId":"([0-9a-f-]{36})"', p))
+        d = dict(source_id=href.rsplit("/", 1)[1], url=base + href, city="Chambéry", agency="Square Habitat",
+                 title=f"Maison {field('nbPieces')} pièces {field('surfaceHabitable')} m²", description=desc,
+                 price=to_int(field("prixVente")), surface=to_int(field("surfaceHabitable")), rooms=to_int(field("nbPieces")),
+                 bedrooms=to_int(field("nbChambres")), dpe=field("dpeLettre"), year=to_int(field("anneeConstruction")),
+                 photos=[f"{base}/medias/biens/m/{i}.webp" for i in ids][:12])
+        d["conso"], d["ges"], d["dpe_date"] = to_int(field("dpeConsommation")), to_int(field("dpeEmission")), (field("dpeDate") or "")[:10] or None
+        if field("latitude"):
+            m = re.search(r'"localisationInfos":\{"longitude":([\d.]+),"latitude":([\d.]+)', p)
+            if m:
+                d["lat"], d["lng"], d["geo"] = float(m[2]), float(m[1]), "area"
+        yield fill(d, desc)
+
+
+# --- FNAIM ------------------------------------------------------------------------
+def fnaim(web, known):
+    base = "https://www.fnaim.fr"
+    s = BeautifulSoup(web.get(base + "/liste-annonces-immobilieres/17-acheter-maison-chambery-73000.htm"), "lxml")
+    for li in s.select("ul.liste > li.item"):
+        a = li.select_one("h3 a.linkAnnonce")
+        if not a or a.get("data-code") != "73065":
+            continue
+        title = a.get_text(strip=True)
+        pid = a["data-id"]
+        d = dict(source_id=pid, url=urljoin(base, a["href"]), city="Chambéry", title=title, agency="FNAIM",
+                 price=to_int(li.select_one("p.price").get_text() if li.select_one("p.price") else None),
+                 surface=to_int(first(r"(\d+)\s*m²", title)), rooms=to_int(first(r"(\d+) pièce", title)),
+                 bedrooms=to_int(first(r"(\d+) chambre", li.get_text(" "))), has_garden=bool(li.select_one(".typeJardin")))
+        if pid not in known:
+            p = web.get(d["url"])
+            x = soup_text(p)
+            d["description"] = between(x, "Description du bien", "Caractéristiques du bien", "Etat des risques")
+            carac = between(x, "Caractéristiques du bien", "Localisation du bien")
+            d["photos"] = uniq(re.findall(r'https://imagesv2\.fnaim\.fr/images\d/img/[0-9a-f]+\.jpg', p))[:12]
+            energy(d, between(x, "Consommation énergétique", "Plus d'info"))
+            fill(d, carac + " " + d["description"])
+        yield d
+
+
+# --- Espaces Atypiques ------------------------------------------------------------
+def espaces_atypiques(web, known):
+    seen = set()
+    for page in range(1, 6):
+        t = web.get("https://www.espaces-atypiques.com/savoie/" + (f"page/{page}/" if page > 1 else ""))
+        links = uniq(re.findall(r'https://www\.espaces-atypiques\.com/ventes/\d{5}-[^"/]+/', t))
+        if not set(links) - seen:
+            break
+        for url in links:
+            if url in seen:
+                continue
+            seen.add(url)
+            slug = url.rstrip("/").rsplit("/", 1)[1]
+            if not slug.startswith("73000-chambery-") or re.search(r"appartement|loft|duplex|etage|plateau|local", slug):
+                continue
+            p = web.get(url)
+            x = soup_text(p)
+            m = re.search(r'"latitude":([\d.]+),"longitude":([\d.]+)', p)
+            d = dict(source_id=slug.rsplit("-", 1)[1], url=url, city="Chambéry", agency="Espaces Atypiques",
+                     title=slug[15:].rsplit("-", 1)[0].replace("-", " ").capitalize(),
+                     price=to_int(first(r"Prix de vente ([\d\s\u00a0\u202f]+)€", x)), surface=to_int(first(r"Surface (\d+) m", x)),
+                     rooms=to_int(first(r"(\d+) pièces", x)), bedrooms=to_int(first(r"Chambres (\d+)", x)),
+                     land=to_int(first(r"Terrain (\d+) m", x)), description=between(x, "€ ", "RÉF."),
+                     photos=uniq(re.findall(r'https://www\.espaces-atypiques\.com/wp-content/uploads/\d+/[^"\s]+?\.jpg', p))[:12])
+            if m:
+                d["lat"], d["lng"], d["geo"] = float(m[1]), float(m[2]), "area"
+            energy(d, between(x, "Consommation énergie primaire", "Dont émissions"))
+            yield fill(d, x)
+
+
+# --- Barnes -----------------------------------------------------------------------
+def barnes(web, known):
+    base = "https://www.barnes-montblanc.com"
+    t = web.get(base + "/achat-immobilier-luxe/chambery-73000")
+    for href in uniq(h.split("?")[0] for h in re.findall(r'href="(/achat-immobilier-luxe/chambery-73000/[^"]+)"', t)):
+        if not re.search(r"^(?:maison|villa|chalet|propriete|hotel).*-\d+$", href.rsplit("/", 1)[1]):
+            continue
+        p = web.get(base + href)
+        x = soup_text(p)
+        main = x[:x.find("Type de bien :") + 400] if "Type de bien :" in x else x
+        title = (first(r"BARNES (?:Aix-les-Bains|[A-ZÀ-Ý][\w-]+)\s*[-–|:]?\s*(.{10,140}?)\s+(?:Voir|Plus|En savoir|Situ|Contact)", x.split("CES BIENS")[0]) or "Maison Barnes").strip()
+        # Barnes files the whole region under Chambéry: believe only the title
+        d = dict(source_id=href.rsplit("-", 1)[1], url=base + href, city="Chambéry" if "chambery" in norm(title) else "ailleurs", agency="Barnes",
+                 title=title,
+                 price=to_int(first(r"([\d\s\u00a0\u202f]{6,})\s*€", main)), surface=to_int(first(r"(\d+)\s*m²", x)),
+                 bedrooms=to_int(first(r"chambres?\s*:?\s*(\d+)", main)), description=between(main, "informations ", "Les informations sur les risques", "Voir nos honoraires")[:4000],
+                 photos=uniq(re.findall(r'https://www\.barnes-montblanc\.com/uploads/accommodations/\d+/pictures/\d+/show\.jpg', p))[:12])
+        yield fill(d, main)
+
+
+# --- Orpi -------------------------------------------------------------------------
+def orpi(web, known):
+    base = "https://www.orpi.com"
+    t = web.get(base + "/annonces-immobilieres-chambery/vente-maison/")
+    for href in uniq(re.findall(r'href="(/annonce-vente-maison-[^"?]+)', t)):
+        if "-chambery-73000-" not in href:
+            continue
+        p = web.get(base + href)
+        x = soup_text(p)
+        d = dict(source_id=first(r"73000-(.+?)/?$", href), url=base + href, city="Chambéry", agency="Orpi",
+                 title=x[:100], price=to_int(first(r"([\d\s\u00a0\u202f]{6,})\s*€", x)),
+                 surface=to_int(first(r"(\d+)(?:,\d+)?\s*m", x)), rooms=to_int(first(r"(\d+) pièces", x)),
+                 description=x[:4000], photos=uniq(html.unescape(u) for u in re.findall(r'https://[^"\s]*cloudimg\.io/[^"\s]+', p))[:8])
+        yield fill(d, x)
+
+
+# --- leboncoin: read in the browser (scripts/leboncoin.js), then imported ---------
+def leboncoin(payload):
+    for a in payload["ads"]:
+        beds = to_int(a.get("b"))
+        dpe = (a.get("dpe") or "").upper()
+        yield dict(source_id=str(a["id"]), url=f"https://www.leboncoin.fr/ad/ventes_immobilieres/{a['id']}", city=a["city"],
+                   title=a["t"], price=a["p"], surface=to_int(a.get("m2")), land=to_int(a.get("land")) or find_land(a["t"]), rooms=to_int(a.get("r")),
+                   bedrooms=beds if beds and beds < 50 else None, dpe=dpe if dpe in list("ABCDEFG") else None, year=to_int(a.get("y")),
+                   lat=a.get("lat"), lng=a.get("lng"), geo="street" if str(a.get("pr", "")).startswith("street") else "area",
+                   district=a.get("q"), condition=a.get("c"), private=a.get("own") == "private",
+                   agency=None if a.get("own") == "private" else a.get("shop"), posted=a.get("d"), description=a.get("body") or None,
+                   photos=[f"https://img.leboncoin.fr/api/v1/lbcpb1/images/{i}?rule=ad-large" for i in a.get("img", [])])
+
+
+SOURCES = {"Castel": castel, "LeSiteImmo": lesiteimmo, "Laforêt": laforet, "Square Habitat": squarehabitat,
+           "FNAIM": fnaim, "Espaces Atypiques": espaces_atypiques, "Barnes": barnes, "Orpi": orpi}

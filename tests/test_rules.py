@@ -1,0 +1,83 @@
+from capehome import db
+from capehome.parse import find_dpe, find_land, to_int
+from capehome.score import config, in_scope, locate, score, town
+
+CFG = config()
+H = dict(title="Maison", description="", price=600000, surface=150, land=500, city="Chambéry")
+
+
+def test_numbers():
+    assert to_int("439 900 €") == 439900 and to_int("1\u202f250\u00a0000") == 1250000 and to_int(None) is None
+
+
+def test_land():
+    assert find_land("implantée sur un beau terrain de 685 m², vue") == 685
+    assert find_land("maison de 133 m², jardin de 1 167 m²") == 1167
+    assert find_land("séjour de 41 m² et cuisine") is None
+
+
+def test_dpe():
+    assert find_dpe("DPE : D GES : B") == "D" and find_dpe("excessive : classe G") == "G" and find_dpe("un bien classique") is None
+
+
+def test_centre_is_not_claimed_by_proximity():
+    for text in ("à 5 minutes du centre-ville", "Le centre historique de Chambéry se rejoint en quelques minutes", "à proximité immédiate du centre de Chambéry"):
+        assert locate({**H, "description": text}, CFG)[2] == "unknown", text
+    assert locate({**H, "description": "Idéalement située au cœur de CHAMBÉRY"}, CFG)[3] == "Centre-ville"
+
+
+def test_walk_time_is_a_distance():
+    assert score({**H, "description": "à seulement 10 minutes à pied du centre-ville"}, CFG)["distance_km"] == 0.8
+
+
+def test_other_towns_are_out():
+    assert town({**H, "title": "SAINT-BALDOPH - MAISON EN PIERRE"})
+    assert town({**H, "description": "Sur les hauteurs de Saint-Alban-Leysse, superbe propriété"})
+    assert not town({**H, "description": "à 5 minutes de Cognin et des commerces"})
+    assert town({**H, "district": "vimines"}) == "vimines" and not town(H)
+
+
+def test_budget_counts_works():
+    ok, wreck = score({**H, "description": "entièrement rénovée"}, CFG), score({**H, "description": "maison à rénover"}, CFG)
+    assert wreck["works"] > ok["works"] and wreck["parts"]["budget"] < ok["parts"]["budget"]
+    assert score({**H, "price": 850000, "surface": 250, "dpe": "E"}, CFG)["over_budget"]
+
+
+def ad(i, **k):
+    return {**H, "source_id": i, "url": f"http://x/{i}", "photos": ["p"], **k}
+
+
+def test_ad_label_is_never_enough():
+    c = db.connect(":memory:")
+    db.save(c, "A", [ad(1), ad(2, surface=100, title="SAINT-BALDOPH - MAISON"), ad(3, surface=120), ad(4, surface=180)])
+    c.execute("UPDATE houses SET loc_status='address', loc_town='Cognin', loc_lat=45.57, loc_lng=5.90 WHERE id=3")
+    c.execute("UPDATE houses SET loc_status='address', loc_town='Chambéry', loc_lat=45.562, loc_lng=5.9244 WHERE id=4")
+    assert {h["id"]: h["place"] for h in db.houses(c, CFG)} == {1: "check", 2: "out", 3: "out", 4: "in"}
+
+
+def test_merge_history_and_disappearance():
+    c = db.connect(":memory:")
+    db.save(c, "A", [ad(1, dpe="D"), ad(2, price=450000, surface=100)])
+    db.save(c, "B", [ad(9, price=610000)])
+    hs = db.houses(c, CFG)
+    assert len(hs) == 2 and sorted(len(h["ads"]) for h in hs) == [1, 2]
+    db.save(c, "A", [ad(1, price=570000)])
+    hs = {h["surface"]: h for h in db.houses(c, CFG)}
+    assert hs[150]["price_drop"] == 30000 and not hs[150]["gone"] and hs[100]["gone"]
+
+
+def test_official_neighbourhoods():
+    from capehome.score import quartier
+    assert quartier(45.58139, 5.88116) == "Bissy"  # Rue de la Dent de Rossane
+    assert quartier(45.5666, 5.9229) == "Centre-ville" and quartier(45.55735, 5.9110) is None  # Jacob-Bellecombette
+
+
+def test_every_sighting_is_kept():
+    c = db.connect(":memory:")
+    db.save(c, "A", [ad(1)])
+    db.save(c, "A", [ad(1)])
+    db.save(c, "A", [ad(1, price=580000)])
+    pts = db.timeline(c, 1)[0]["points"]
+    assert [p[1] for p in pts] == [600000, 600000, 580000]
+    h = db.houses(c, CFG)[0]
+    assert h["first_price"] == 600000 and h["days_listed"] == 0

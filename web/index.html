@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Capehome · Chambéry</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin>
+<style>
+:root{color-scheme:light dark;--bg:#eef1ef;--card:#fff;--ink:#1d2724;--soft:#5c6a65;--line:#d5dcd8;--pine:#1f5c4a;--pine-bg:#dcebe4;--brick:#a8432a;--brick-bg:#f6e2db;--c1:#1f5c4a;--c2:#8fb3a4;--c3:#d99a4e}
+@media(prefers-color-scheme:dark){:root{--bg:#141a18;--card:#1d2522;--ink:#e6ece9;--soft:#9aaaa4;--line:#323d39;--pine:#7cc5aa;--pine-bg:#21392f;--brick:#ee9a80;--brick-bg:#43261d;--c1:#5fa88d;--c2:#37604f;--c3:#c98a41}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif}
+button,select,textarea,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
+header{padding:20px 24px 12px;max-width:1500px;margin:auto;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline}
+h1{font-size:24px;margin:0;font-weight:600}#sum{color:var(--soft);flex:1;min-width:220px}
+.bar{position:sticky;top:0;z-index:1000;background:var(--bg);border-bottom:1px solid var(--line)}
+.bar>div{max-width:1500px;margin:auto;padding:10px 24px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:none;padding:7px 12px}.seg button[aria-pressed=true]{background:var(--pine);color:var(--card)}
+.btn,select{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 12px}
+label.ck{display:flex;gap:6px;align-items:center}
+#qs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%}#qs b{font-weight:500;margin-right:4px}
+#qs button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:4px 11px}#qs button[aria-pressed=true]{background:var(--pine);color:var(--card);border-color:var(--pine)}#qs button:disabled{opacity:.45}#qs .all{border:0;background:none;text-decoration:underline;padding:4px 6px}
+main{max-width:1500px;margin:auto;padding:18px 24px 60px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;text-align:left;padding:0;width:100%}
+.card:hover{border-color:var(--pine)}.card.off{opacity:.55}
+.ph{aspect-ratio:3/2;background:var(--line);position:relative;width:100%}.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ph .none{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft)}
+.sc{position:absolute;right:10px;bottom:10px;background:var(--card);border-radius:8px;padding:3px 9px;font-weight:600;font-size:18px}
+.tags{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap}
+.tag{border-radius:6px;padding:2px 8px;font-size:13px;background:var(--pine-bg);color:var(--pine);font-weight:500}.tag.w{background:var(--brick-bg);color:var(--brick)}
+.bd{padding:12px 14px 14px;display:flex;flex-direction:column;gap:7px;flex:1}
+.pr{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.pr b{font-size:20px;font-weight:600}
+.s{color:var(--soft);font-size:14px}.note{font-size:14px}
+.bud{position:relative;height:8px;border-radius:4px;background:var(--line);overflow:hidden;display:flex}.bud i{display:block;height:100%}
+.over{color:var(--brick);font-weight:600}
+#map{height:calc(100vh - 170px);min-height:420px;border-radius:12px;border:1px solid var(--line)}
+dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:min(980px,100vw);max-width:100vw;height:100dvh;max-height:100dvh;margin:0 0 0 auto;overflow:auto}
+dialog::backdrop{background:#0008}
+.gal{display:flex;gap:4px;overflow-x:auto;scroll-snap-type:x mandatory;background:var(--line)}.gal img{height:min(52vh,460px);scroll-snap-align:start;flex:none;max-width:100%;object-fit:cover}
+.in{padding:18px 24px 40px;display:grid;gap:18px}.in h2{margin:0;font-size:21px;font-weight:600;text-wrap:balance}.in h3{margin:0 0 6px;font-size:15px;font-weight:600}
+.x{position:sticky;top:12px;display:block;margin:0 12px -38px auto;z-index:2}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px}table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}tr.t td{font-weight:600;border:0}
+textarea{width:100%;min-height:70px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px}
+a{color:var(--pine)}.desc{white-space:pre-line;max-width:70ch}.ads{display:flex;flex-wrap:wrap;gap:8px}
+footer{max-width:1500px;margin:auto;padding:0 24px 40px;color:var(--soft);font-size:14px}.empty{padding:60px 0;text-align:center;color:var(--soft)}
+[hidden]{display:none!important}
+.kpis{display:flex;flex-wrap:wrap;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:max-content;max-width:100%}.kpis div{padding:8px 16px;border-right:1px solid var(--line)}.kpis div:last-child{border:0}.kpis b{font-size:17px;font-weight:600;display:block}.kpis span{color:var(--soft);font-size:13px}
+.kpis .lo,.lo{color:var(--pine)}.hi{color:var(--brick)}
+.hist{display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,1fr);gap:20px;align-items:start}
+#chart svg{width:100%;height:auto;display:block;font-size:11px}#chart .ax{fill:var(--soft)}#chart .gl{stroke:var(--line)}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-bottom:6px}.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.adl td{padding:5px 0;font-size:14px}.adl td:first-child{white-space:nowrap}
+.place{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(220px,1fr);gap:20px;align-items:start}#mini{height:230px;border-radius:10px;border:1px solid var(--line)}
+@media(max-width:700px){.hist,.place,.two{grid-template-columns:1fr}}
+#tbl{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}
+#tbl table{min-width:980px;font-variant-numeric:tabular-nums}#tbl th,#tbl td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;vertical-align:middle}
+#tbl th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);font-weight:500;position:sticky;top:0;background:var(--card)}
+#tbl th button{border:0;background:none;padding:0;letter-spacing:inherit;text-transform:inherit;color:inherit}#tbl th button::after{content:" ⇅";opacity:.45}#tbl th[aria-sort] button{color:var(--ink)}#tbl th[aria-sort=ascending] button::after{content:" ↑";opacity:1}#tbl th[aria-sort=descending] button::after{content:" ↓";opacity:1}
+#tbl td.l,#tbl th.l{text-align:left}#tbl tbody tr:nth-child(even){background:color-mix(in srgb,var(--bg) 45%,transparent)}#tbl tbody tr:hover{background:var(--pine-bg)}#tbl tr.off{opacity:.55}
+#tbl .ti{border:0;background:none;padding:0;color:var(--pine);text-align:left;font-weight:500;max-width:250px;overflow:hidden;text-overflow:ellipsis;display:block}
+#tbl .where{max-width:190px;overflow:hidden;text-overflow:ellipsis}#tbl .lo{color:var(--pine)}#tbl .hi{color:var(--brick)}
+#tbl .ic{border:0;background:none;padding:2px 5px;font-size:17px;color:var(--soft);line-height:1}#tbl .ic[aria-pressed=true]{color:var(--brick)}#tbl .ic:hover{color:var(--ink)}
+@media(max-width:640px){header,.bar>div,main,.in,footer{padding-left:16px;padding-right:16px}.two{grid-template-columns:1fr}.bar{position:static}}
+</style>
+</head>
+<body>
+<header><h1>Houses in Chambéry</h1><span id="sum"></span><button class="btn" id="refresh">Check agencies now</button></header>
+<div class="bar"><div>
+  <div class="seg" id="tabs" role="group" aria-label="Status"></div>
+  <select id="sort" aria-label="Sort by"><option value="score">Best match</option><option value="first_seen">Newest</option><option value="total">Lowest project cost</option><option value="distance_km">Closest to centre</option><option value="land">Biggest garden</option><option value="style_score">Best looking</option></select>
+  <label class="ck"><input type="checkbox" id="inb"> Within budget</label>
+  <label class="ck"><input type="checkbox" id="priv"> No agency fees</label>
+  <label class="ck"><input type="checkbox" id="near"> Under 1.5 km</label>
+  <div class="seg" role="group" aria-label="View" style="margin-left:auto"><button id="vl" aria-pressed="true">Cards</button><button id="vt" aria-pressed="false">Table</button><button id="vm" aria-pressed="false">Map</button></div>
+  <div id="qs" role="group" aria-label="Neighbourhoods"></div>
+</div></div>
+<main><div id="grid"></div><div id="tbl" hidden></div><div id="map" hidden></div></main>
+<footer id="foot"></footer>
+<dialog id="dlg" aria-label="House details"></dialog>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin></script>
+<script>
+const $=i=>document.getElementById(i), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const url=u=>/^https?:\/\//.test(u||'')?esc(u):'#', eur=n=>n==null?'?':Math.round(n).toLocaleString('fr-FR')+' €', k=n=>n>=1e6?(n/1e6).toLocaleString('fr-FR',{maximumFractionDigits:2})+' M€':Math.round(n/1000)+' k€';
+const TABS=[['active','In Chambéry'],['shortlist','Shortlist'],['visit','To visit'],['check','Location to check'],['out','Not in Chambéry'],['rejected','Rejected'],['gone','Off the market']];
+let D={houses:[],runs:[]},tab='active',map,layer,timer;
+const inTab=(h,t)=>t==='gone'?h.gone:!h.gone&&(t==='active'?h.status!=='rejected'&&h.place==='in':t==='check'||t==='out'?h.status!=='rejected'&&h.place===t:h.status===t);
+const first=()=>D.houses.map(h=>h.first_seen.slice(0,10)).sort()[0];
+const fresh=h=>h.first_seen.slice(0,10)>first()&&Date.now()-new Date(h.first_seen)<4*864e5;
+const PROOF={address:'address confirmed by the energy certificate register',probable:'probable match in the energy certificate register',seller:'street entered by the seller'};
+function where(h){const Q=h.quartier?h.quartier+' · ':'';if(h.loc.lat||h.place==='out'){const d=h.distance_km,n=h.loc.address||(h.place==='out'?'Really in '+(h.town||'another town'):'Chambéry');return Q+n+(d==null?'':' · '+(d<1?Math.round(d*100)*10+' m':d.toFixed(1)+' km')+' from centre')}
+  const d=h.distance_km;if(d==null)return (h.district?h.district+' · ':'')+'location not verified';
+  const t=d<.15?'in the centre':(d<1?Math.round(d*100)*10+' m':d.toFixed(1).replace('.',',')+' km')+' from centre';return 'Not verified · the ad suggests '+(h.district?h.district+', ':'')+t}
+function bud(h){const m=Math.max(D.config.budget.total,h.total),w=x=>(x/m*100)+'%';return `<div class="bud" role="img" aria-label="Project ${eur(h.total)} of ${eur(D.config.budget.total)}"><i style="width:${w(h.price)};background:var(--c1)"></i><i style="width:${w(h.notary)};background:var(--c2)"></i><i style="width:${w(h.works)};background:var(--c3)"></i></div>`}
+const left=h=>{const r=D.config.budget.total-h.total;return r<0?`<span class="over">${k(-r)} over budget</span>`:`<span class="s">${k(r)} left</span>`};
+function list(){const s=$('sort').value,asc=s==='total'||s==='distance_km';
+  return D.houses.filter(h=>inTab(h,tab)&&(!$('inb').checked||!h.over_budget)&&(!$('priv').checked||h.private)&&(!$('near').checked||(h.distance_km!=null&&h.distance_km<1.5))&&(h.place!=='in'||!OFF.has(h.quartier||'?')))
+   .sort((a,b)=>{let x=a[s],y=b[s];if(x==null)return 1;if(y==null)return -1;return (x<y?-1:x>y?1:b.score-a.score)*(asc||x===y?1:-1)})}
+function tags(h){return [fresh(h)?'<span class="tag">New</span>':'',h.private?'<span class="tag">No agency fees</span>':'',h.price_drop?`<span class="tag">−${k(h.price_drop)}</span>`:'',h.status==='shortlist'?'<span class="tag">Shortlist</span>':h.status==='visit'?'<span class="tag">To visit</span>':''].join('')}
+function card(h){return `<button class="card ${h.gone?'off':''}" data-id="${h.id}"><div class="ph">${h.photos[0]?`<img loading="lazy" alt="" src="${url(h.photos[0])}">`:'<div class="none">No photo in the ad</div>'}<div class="tags">${tags(h)}</div><div class="sc" title="Match out of 100">${h.score}</div></div>
+<div class="bd"><div class="pr"><b>${eur(h.price)}</b><span>${h.surface} m²${h.land?` · garden ${h.land.toLocaleString('fr-FR')} m²`:''}</span></div><div class="s">${esc(where(h))}${h.year?' · '+h.year:''}${h.dpe?' · DPE '+esc(h.dpe):''}</div>
+${bud(h)}<div class="pr"><span class="s">Project ${k(h.total)}</span>${left(h)}</div>${h.style_note?`<div class="note">${esc(h.style_note)}</div>`:''}</div></button>`}
+const OFF=new Set(JSON.parse(localStorage.getItem('capehome.off-quartiers')||'[]'));
+function quartiers(){const c={};D.houses.filter(h=>inTab(h,'active')).forEach(h=>c[h.quartier||'?']=(c[h.quartier||'?']||0)+1);
+  const names=[...Object.keys(D.quartiers),'?'].sort((a,b)=>a==='?'?1:b==='?'?-1:a.localeCompare(b,'fr'));
+  $('qs').innerHTML='<b>Neighbourhoods</b>'+names.filter(q=>q!=='?'||c['?']).map(q=>`<button data-q="${esc(q)}" aria-pressed="${!OFF.has(q)}" ${c[q]?'':'disabled title="No house here now"'}>${q==='?'?'Not placed yet':esc(q)} ${c[q]||0}</button>`).join('')+'<button class="all" data-q="*">All</button><button class="all" data-q="-">None</button>'}
+function draw(){quartiers();const n=t=>D.houses.filter(h=>inTab(h,t)).length;
+  $('tabs').innerHTML=TABS.map(([t,l])=>`<button data-t="${t}" aria-pressed="${t===tab}">${l} ${n(t)||''}</button>`).join('');
+  const L=list(),A=D.houses.filter(h=>inTab(h,'active')),O=D.houses.filter(h=>inTab(h,'out')).length;
+  $('sum').textContent=`${A.length} really in Chambéry, ${A.filter(h=>!h.over_budget).length} within ${k(D.config.budget.total)} including notary and works. ${O} advertised as Chambéry are elsewhere.`;
+  $('grid').innerHTML=L.map(card).join('')||'<div class="empty">No house matches these filters.</div>';$('grid').style.display=L.length?'':'block';
+  $('foot').innerHTML='Last read: '+D.runs.map(r=>`${esc(r.source)} ${new Date(r.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}${r.ok?` (${r.found})`:` <span class="over" title="${esc(r.error)}">failed</span>`}`).join(' · ');
+  $('refresh').disabled=D.refreshing;$('refresh').textContent=D.refreshing?'Checking…':'Check agencies now';
+  if(!$('tbl').hidden)drawTable(L);if(!$('map').hidden)drawMap(L)}
+const COLS=[['price','Price'],['title','Title','l'],['quartier','Where','l'],['rooms','Rooms'],['surface','m²'],['land','Garden'],['ppm','€/m²'],['total','Project'],['dpe','DPE'],['score','Match'],['first_seen','Seen']];
+let TS=null;
+function place(h){if(h.place==='in')return (h.quartier||'Chambéry')+(SURE(h)?'':h.loc.status==='probable'?' (probable)':' (approx.)');if(h.place==='out')return 'Really '+(h.town||'elsewhere');return 'To check'+(h.district?' · ad says '+h.district:'')}
+function drawTable(L){const s=TS||{k:$('sort').value,d:['total','distance_km'].includes($('sort').value)?1:-1};
+  const v=(h,c)=>c==='ppm'?h.price/h.surface:c==='quartier'?place(h):h[c];
+  const R=[...L].sort((a,b)=>{const x=v(a,s.k),y=v(b,s.k);if(x==null||x==='')return 1;if(y==null||y==='')return -1;return (typeof x==='string'?x.localeCompare(y,'fr'):x-y)*s.d||b.score-a.score});
+  const P=L.map(h=>h.price/h.surface).sort((a,b)=>a-b),med=P[P.length>>1];
+  $('tbl').innerHTML=R.length?`<table><thead><tr>${COLS.map(([c,l,a])=>`<th class="${a||''}" ${s.k===c?`aria-sort="${s.d>0?'ascending':'descending'}"`:''}><button data-col="${c}">${l}</button></th>`).join('')}<th aria-label="Shortlist or hide"></th></tr></thead><tbody>${R.map(h=>{const p=h.price/h.surface;
+   return `<tr class="${h.gone?'off':''}"><td>${h.price_drop?`<span class="lo" title="Price dropped by ${eur(h.price_drop)}">▾ ${eur(h.price)}</span>`:eur(h.price)}</td>
+<td class="l"><button class="ti" data-id="${h.id}" title="${esc(h.title)}">${esc(h.title)}</button><span class="s">${h.private?'No agency fees · ':''}${fresh(h)?'New · ':''}${esc(h.ads.map(a=>a.source).join(', '))}</span></td>
+<td class="l"><div class="where" title="${esc(where(h))}">${esc(place(h))}</div><span class="s">${h.distance_km==null?'':h.distance_km.toFixed(1)+' km from centre'}</span></td>
+<td>${h.rooms??'–'}</td><td>${h.surface} m²</td><td>${h.land?h.land.toLocaleString('fr-FR')+' m²':'–'}</td>
+<td class="${p<med*.85?'lo':p>med*1.15?'hi':''}">${eur(p)}</td><td class="${h.over_budget?'hi':''}" title="Price + notary + works">${k(h.total)}</td><td>${esc(h.dpe||'–')}</td><td>${h.score}</td>
+<td>${new Date(h.first_seen).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})}</td>
+<td><button class="ic" data-fav="${h.id}" aria-pressed="${h.status==='shortlist'}" title="${h.status==='shortlist'?'Remove from shortlist':'Add to shortlist'}">${h.status==='shortlist'?'♥':'♡'}</button><button class="ic" data-hide="${h.id}" title="${h.status==='rejected'?'Bring back':'Reject and hide'}">${h.status==='rejected'?'↺':'⊘'}</button></td></tr>`}).join('')}</tbody></table>`:'<div class="empty">No house matches these filters.</div>'}
+async function setStatus(h,s){if(await post('/api/house/'+h.id,{status:s})){h.status=s;draw()}}
+function drawMap(L){if(!window.L){$('map').textContent='The map needs an internet connection.';return}
+  if(!map){map=window.L.map('map').setView([D.config.centre.lat,D.config.centre.lng],14);window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'origin',attribution:'© OpenStreetMap contributors'}).addTo(map);layer=window.L.layerGroup().addTo(map)}
+  map.invalidateSize();layer.clearLayers();const c=getComputedStyle(document.documentElement).getPropertyValue('--pine').trim();
+  window.L.circle([D.config.centre.lat,D.config.centre.lng],{radius:1000,color:c,weight:1,fill:false,dashArray:'4'}).addTo(layer);
+  const used={};L.filter(h=>h.lat).forEach(h=>{const key=h.lat+','+h.lng,i=used[key]=(used[key]??-1)+1,a=i*2.4,o=i?.0006*Math.sqrt(i):0;
+   window.L.marker([h.lat+o*Math.cos(a),h.lng+o*1.4*Math.sin(a)],{title:eur(h.price),icon:window.L.divIcon({className:'',iconSize:null,html:`<div style="transform:translate(-50%,-50%);display:inline-block;white-space:nowrap;background:${SURE(h)?'#1f5c4a':'#fff'};color:${SURE(h)?'#fff':'#1f5c4a'};border:2px ${SURE(h)?'solid':'dashed'} #1f5c4a;border-radius:8px;padding:2px 7px;font-weight:600">${k(h.price)}</div>`})}).on('click',()=>open_(h.id)).addTo(layer)})}
+const SURE=h=>h.loc.status==='address'||h.loc.status==='seller';
+const LBL={location:'Location',garden:'Garden',budget:'Budget',style:'Looks'};
+function open_(id){const h=D.houses.find(x=>x.id===id),W=D.config.weights,d=$('dlg');
+  d.innerHTML=`<button class="btn x" data-close>Close</button><div class="gal">${h.photos.map(p=>`<img loading="lazy" alt="" src="${url(p)}">`).join('')}</div><div class="in">
+<div><h2>${esc(h.title)}</h2><div class="s">${esc(where(h))}</div><div class="s">${PROOF[h.loc.status]?'Location: '+PROOF[h.loc.status]+`. <a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${h.loc.address?encodeURIComponent(h.loc.address):h.loc.lat+','+h.loc.lng}">Open in Maps</a>`:h.place==='out'?'The ad itself names this town.':'Location not verified: '+esc(h.loc.note||'not checked yet')}</div><div class="s">${h.rooms?h.rooms+' rooms · ':''}${h.bedrooms?h.bedrooms+' bedrooms · ':''}seen since ${new Date(h.first_seen).toLocaleDateString('en-GB')}</div></div>
+${kpis(h)}
+<div class="seg" role="group" aria-label="Decision" style="width:max-content;max-width:100%">${[['new','Undecided'],['shortlist','Shortlist'],['visit','To visit'],['rejected','Reject']].map(([s,l])=>`<button data-s="${s}" data-h="${id}" aria-pressed="${h.status===s}">${l}</button>`).join('')}</div>
+<div class="two"><div><h3>Project cost</h3><table><tr><td>Asking price</td><td>${eur(h.price)}</td></tr><tr><td>Notary (${Math.round(D.config.budget.notary_rate*100)}%)</td><td>${eur(h.notary)}</td></tr><tr><td>Works, rough guess<br><span class="s">${esc(h.works_label)}, ${h.works_rate} €/m²</span></td><td>${eur(h.works)}</td></tr><tr class="t"><td>Total ${left(h)}</td><td>${eur(h.total)}</td></tr></table></div>
+<div><h3>Match ${h.score}/100</h3><table>${Object.entries(h.parts).map(([p,v])=>`<tr><td>${LBL[p]}${p==='style'&&h.style_score==null?' <span class="s">not rated yet</span>':''}</td><td>${Math.round(v)} / ${W[p]}</td></tr>`).join('')}</table>${h.style_note?`<p>${esc(h.style_note)}</p>`:''}</div></div>
+<div><h3>Price history</h3><div class="hist"><div id="chart"><p class="s">Loading…</p></div><div id="adlist"></div></div></div>
+${h.lat?`<div><h3>Where it is</h3><div class="place"><div id="mini"></div><div><p style="margin:0 0 4px;font-weight:500">${esc(h.loc.address||where(h))}</p><p class="s" style="margin:0 0 12px">${esc(PROOF[h.loc.status]?'Location: '+PROOF[h.loc.status]:'Approximate position, from the ad')}</p>
+<div class="ads"><a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${h.loc.address?encodeURIComponent(h.loc.address):h.lat+','+h.lng}">Google Maps</a>${SURE(h)?`<a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${h.lat},${h.lng}">Street View</a>`:''}</div></div></div></div>`:''}
+<div><h3><label for="nt">My notes</label></h3><textarea id="nt" data-h="${id}">${esc(h.notes)}</textarea></div>
+<div><h3>Description</h3><div class="desc">${esc(h.description||'Not included in the search results. Open the ad to read it.')}</div></div></div>`;
+  if(!d.open)d.showModal();d.scrollTop=0;history_(h);mini(h)}
+const PAL=['#3f6fd8','#e0662e','#2f9e6b','#c2417a','#8a5cd6','#1f9fb3','#b58a12','#d64545'];
+function kpis(h){const ch=h.first_price&&h.first_price!==h.price?(h.price-h.first_price)/h.first_price*100:0,ppm=h.price/h.surface;
+  const P=D.houses.filter(x=>x.place==='in'&&!x.gone).map(x=>x.price/x.surface).sort((a,b)=>a-b),med=P[P.length>>1],vs=med?(ppm-med)/med*100:null;
+  const y=h.days_listed>=365?(h.days_listed/365).toFixed(1).replace('.0','')+' years':h.days_listed+' days';
+  return `<div class="kpis"><div><b>${eur(h.price)}</b><span>${ch?`<span class="${ch<0?'lo':'hi'}">${ch>0?'+':''}${ch.toFixed(1)}%</span> since first price`:'no price change seen'}</span></div>
+<div><b>${y}</b><span>on sale (since ${new Date(h.listed_since).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})})</span></div>
+<div><b>${eur(ppm)}</b><span>per m²</span></div>${vs!=null&&h.place==='in'?`<div><b class="${vs<-10?'lo':vs>10?'hi':''}">${vs>0?'+':''}${vs.toFixed(0)}%</b><span>vs median of Chambéry houses here</span></div>`:''}</div>`}
+async function history_(h){let A;try{A=(await(await fetch('/api/house/'+h.id+'/history')).json()).ads}catch(e){$('chart').innerHTML='<p class="s">Could not load the history.</p>';return}
+  if(!$('chart'))return;const end=Date.now(),T=s=>new Date(s).getTime();
+  const L=A.map((a,i)=>{const pts=a.points.map(p=>[T(p[0]),p[1]]),pub=a.posted?T(a.posted):null;if(pub&&pub<pts[0][0])pts.unshift([pub,pts[0][1],1]);return {...a,c:PAL[i%PAL.length],pts,stop:a.gone_at?T(a.gone_at):end}});
+  const t0=Math.min(...L.map(l=>l.pts[0][0])),t1=end,ys=L.flatMap(l=>l.pts.map(p=>p[1])),lo=Math.min(...ys),hi=Math.max(...ys),pad=Math.max((hi-lo)*.15,hi*.03);
+  const W=640,H=230,ml=62,mr=12,mt=10,mb=26,x=t=>ml+(t1===t0?(W-ml-mr)/2:(t-t0)/(t1-t0)*(W-ml-mr)),Y=v=>mt+(1-(v-(lo-pad))/((hi+pad)-(lo-pad)))*(H-mt-mb),y=Y;
+  const ticks=[0,1,2,3].map(i=>lo-pad+(hi-lo+2*pad)*i/3),days=(t1-t0)/864e5,xt=[0,1,2,3].map(i=>t0+(t1-t0)*i/3);
+  const fmtD=t=>new Date(t).toLocaleDateString('en-GB',days>400?{month:'short',year:'2-digit'}:{day:'numeric',month:'short'});
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Asking price of each ad over time">`+ticks.map(v=>`<line class="gl" x1="${ml}" x2="${W-mr}" y1="${y(v)}" y2="${y(v)}" stroke-dasharray="3 3"/><text class="ax" x="${ml-6}" y="${y(v)+4}" text-anchor="end">${k(v)}</text>`).join('')
+   +xt.map((t,i)=>`<text class="ax" x="${x(t)}" y="${H-6}" text-anchor="${i?i===3?'end':'middle':'start'}">${i===3?'today':fmtD(t)}</text>`).join('');
+  L.forEach((l,i)=>{const o=(i-(L.length-1)/2)*3,y=v=>Y(v)+o;let d=`M${x(l.pts[0][0])},${y(l.pts[0][1])}`;l.pts.slice(1).forEach(p=>d+=`H${x(p[0])}V${y(p[1])}`);d+=`H${x(l.stop)}`;
+   s+=`<path d="${d}" fill="none" stroke="${l.c}" stroke-width="2"/>`+l.pts.map(p=>`<circle cx="${x(p[0])}" cy="${y(p[1])}" r="${p[2]?4:2.6}" fill="${p[2]?'var(--card)':l.c}" stroke="${l.c}" stroke-width="1.5"><title>${esc(l.source)} · ${new Date(p[0]).toLocaleDateString('en-GB')} · ${eur(p[1])}${p[2]?' (published)':''}</title></circle>`).join('')+(l.gone_at?`<text x="${x(l.stop)+3}" y="${y(l.pts.at(-1)[1])-5}" fill="${l.c}">removed</text>`:'')});
+  $('chart').innerHTML=`<div class="leg">${L.map(l=>`<span><i style="background:${l.c}"></i>${esc(l.source)}${l.agency&&l.agency!==l.source?' · '+esc(l.agency):''}</span>`).join('')}</div>${s}</svg><p class="s" style="margin:4px 0 0">Open circle: publication date given by the site. Dots: each time Capehome saw the ad. History starts on ${new Date(Math.min(...A.map(a=>T(a.first_seen)))).toLocaleDateString('en-GB')}, when tracking began.</p>`;
+  $('adlist').innerHTML=`<h3 style="font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft)">Ads · ${A.length}</h3><table class="adl">${L.map(l=>`<tr><td><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${l.c};margin-right:6px"></i><a target="_blank" rel="noopener noreferrer" href="${url(l.url)}">${esc(l.source)}</a>${l.private?' <span class="s">private</span>':''}${l.gone_at?' <span class="s">removed</span>':''}</td><td>${eur(l.pts.at(-1)[1])}</td></tr>`).join('')}</table>`}
+let mm;function mini(h){if(!h.lat||!window.L||!$('mini'))return;if(mm){mm.remove();mm=null}
+  mm=window.L.map('mini',{scrollWheelZoom:false}).setView([h.lat,h.lng],SURE(h)?16:14);window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'origin',attribution:'© OpenStreetMap'}).addTo(mm);
+  window.L.circleMarker([h.lat,h.lng],{radius:9,color:'#fff',weight:3,fillColor:'#e0662e',fillOpacity:1,dashArray:SURE(h)?null:'3'}).addTo(mm)}
+async function post(p,b){const r=await fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});if(!r.ok)alert('That was not saved. Is the dashboard server still running?');return r.ok}
+async function load(){D=await(await fetch('/api/houses')).json();draw();clearTimeout(timer);if(D.refreshing)timer=setTimeout(load,4000)}
+document.addEventListener('click',async e=>{const q=e.target.closest('[data-q]');if(q){const v=q.dataset.q;if(v==='*')OFF.clear();else if(v==='-')Object.keys(D.quartiers).concat('?').forEach(x=>OFF.add(x));else OFF.has(v)?OFF.delete(v):OFF.add(v);localStorage.setItem('capehome.off-quartiers',JSON.stringify([...OFF]));return draw()}
+  const col=e.target.closest('[data-col]');if(col){const c=col.dataset.col,cur=TS||{k:$('sort').value,d:-1};TS={k:c,d:cur.k===c?-cur.d:(['total','ppm','price','quartier','title'].includes(c)?1:-1)};return draw()}
+  const fav=e.target.closest('[data-fav],[data-hide]');if(fav){const h=D.houses.find(x=>x.id==(fav.dataset.fav||fav.dataset.hide));return setStatus(h,fav.dataset.fav?(h.status==='shortlist'?'new':'shortlist'):(h.status==='rejected'?'new':'rejected'))}
+  const t=e.target.closest('[data-id],[data-t],[data-s],[data-close]');if(e.target===$('dlg'))return $('dlg').close();if(!t)return;
+  if(t.dataset.id)open_(+t.dataset.id);else if(t.dataset.t){tab=t.dataset.t;draw()}else if(t.dataset.s){const h=D.houses.find(x=>x.id==t.dataset.h);if(await post('/api/house/'+h.id,{status:t.dataset.s})){h.status=t.dataset.s;t.parentNode.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===t));draw()}}else $('dlg').close()});
+document.addEventListener('change',async e=>{if(e.target.id==='nt'){const h=D.houses.find(x=>x.id==e.target.dataset.h);if(await post('/api/house/'+h.id,{notes:e.target.value}))h.notes=e.target.value}else draw()});
+const VIEWS={vl:'grid',vt:'tbl',vm:'map'};function view(b){for(const [x,el] of Object.entries(VIEWS)){$(el).hidden=x!==b;$(x).setAttribute('aria-pressed',x===b)}localStorage.setItem('capehome.view',b);draw()}
+for(const b in VIEWS)$(b).onclick=()=>view(b);
+$('sort').addEventListener('change',()=>TS=null);
+$('refresh').onclick=async()=>{if(await post('/api/refresh'))load()};
+load().then(()=>{const v=localStorage.getItem('capehome.view');if(VIEWS[v]&&v!=='vl')view(v)}).catch(()=>$('grid').innerHTML='<div class="empty">Could not load the houses. Start the dashboard again with “uv run capehome serve”.</div>');
+</script>
+</body></html>

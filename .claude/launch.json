@@ -1,0 +1,1 @@
+{"version":"0.0.1","configurations":[{"name":"capehome","runtimeExecutable":"uv","runtimeArgs":["run","capehome","serve"],"port":8473}]}
