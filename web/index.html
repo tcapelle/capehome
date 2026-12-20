@@ -39,13 +39,17 @@ main{max-width:1500px;margin:auto;padding:18px 24px 60px}
 dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:min(980px,100vw);max-width:100vw;height:100dvh;max-height:100dvh;margin:0 0 0 auto;overflow:auto}
 dialog::backdrop{background:#0008}
 .gal{display:flex;gap:4px;overflow-x:auto;scroll-snap-type:x mandatory;background:var(--line)}.gal img{height:min(52vh,460px);scroll-snap-align:start;flex:none;max-width:100%;object-fit:cover}
-.in{padding:18px 24px 40px;display:grid;gap:18px}.in h2{margin:0;font-size:21px;font-weight:600;text-wrap:balance}.in h3{margin:0 0 6px;font-size:15px;font-weight:600}
+.in{padding:18px 24px 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.in h2{margin:0;font-size:21px;font-weight:600;text-wrap:balance}.in h3{margin:0 0 6px;font-size:15px;font-weight:600}
 .x{position:sticky;top:12px;display:block;margin:0 12px -38px auto;z-index:2}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:24px}table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}tr.t td{font-weight:600;border:0}
 textarea{width:100%;min-height:70px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px}
 a{color:var(--pine)}.desc{white-space:pre-line;max-width:70ch}.ads{display:flex;flex-wrap:wrap;gap:8px}
 footer{max-width:1500px;margin:auto;padding:0 24px 40px;color:var(--soft);font-size:14px}.empty{padding:60px 0;text-align:center;color:var(--soft)}
 [hidden]{display:none!important}
+.facts{display:flex;flex-wrap:wrap;gap:14px 34px;align-items:flex-start;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.facts .f span{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft)}.facts .f b{font-size:22px;font-weight:600}
+.facts .e{display:grid;grid-template-columns:auto auto auto;gap:6px 10px;align-items:center;font-size:15px}.facts .e .k{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft)}
+.lt{display:inline-grid;place-items:center;width:30px;height:28px;border-radius:6px;font-weight:700;color:#111}
 .kpis{display:flex;flex-wrap:wrap;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:max-content;max-width:100%}.kpis div{padding:8px 16px;border-right:1px solid var(--line)}.kpis div:last-child{border:0}.kpis b{font-size:17px;font-weight:600;display:block}.kpis span{color:var(--soft);font-size:13px}
 .kpis .lo,.lo{color:var(--pine)}.hi{color:var(--brick)}
 .hist{display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,1fr);gap:20px;align-items:start}
@@ -140,6 +144,7 @@ const LBL={location:'Location',garden:'Garden',budget:'Budget',style:'Looks'};
 function open_(id){const h=D.houses.find(x=>x.id===id),W=D.config.weights,d=$('dlg');
   d.innerHTML=`<button class="btn x" data-close>Close</button><div class="gal">${h.photos.map(p=>`<img loading="lazy" alt="" src="${url(p)}">`).join('')}</div><div class="in">
 <div><h2>${esc(h.title)}</h2><div class="s">${esc(where(h))}</div><div class="s">${PROOF[h.loc.status]?'Location: '+PROOF[h.loc.status]+`. <a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${h.loc.address?encodeURIComponent(h.loc.address):h.loc.lat+','+h.loc.lng}">Open in Maps</a>`:h.place==='out'?'The ad itself names this town.':'Location not verified: '+esc(h.loc.note||'not checked yet')}</div><div class="s">${h.rooms?h.rooms+' rooms · ':''}${h.bedrooms?h.bedrooms+' bedrooms · ':''}seen since ${new Date(h.first_seen).toLocaleDateString('en-GB')}</div></div>
+${facts(h)}
 ${kpis(h)}
 <div class="seg" role="group" aria-label="Decision" style="width:max-content;max-width:100%">${[['new','Undecided'],['shortlist','Shortlist'],['visit','To visit'],['rejected','Reject']].map(([s,l])=>`<button data-s="${s}" data-h="${id}" aria-pressed="${h.status===s}">${l}</button>`).join('')}</div>
 <div class="two"><div><h3>Project cost</h3><table><tr><td>Asking price</td><td>${eur(h.price)}</td></tr><tr><td>Notary (${Math.round(D.config.budget.notary_rate*100)}%)</td><td>${eur(h.notary)}</td></tr><tr><td>Works, rough guess<br><span class="s">${esc(h.works_label)}, ${h.works_rate} €/m²</span></td><td>${eur(h.works)}</td></tr><tr class="t"><td>Total ${left(h)}</td><td>${eur(h.total)}</td></tr></table></div>
@@ -150,6 +155,14 @@ ${h.lat?`<div><h3>Where it is</h3><div class="place"><div id="mini"></div><div><
 <div><h3><label for="nt">My notes</label></h3><textarea id="nt" data-h="${id}">${esc(h.notes)}</textarea></div>
 <div><h3>Description</h3><div class="desc">${esc(h.description||'Not included in the search results. Open the ad to read it.')}</div></div></div>`;
   if(!d.open)d.showModal();d.scrollTop=0;history_(h);mini(h)}
+const DPE_C={A:'#009c6d',B:'#52b153',C:'#a5cc74',D:'#f4e70f',E:'#f0b50f',F:'#eb8235',G:'#d7221f'},GES_C={A:'#a4dbf8',B:'#8cb4d3',C:'#7792b1',D:'#5d6f8f',E:'#4d5271',F:'#393551',G:'#281b35'};
+const band=(v,c)=>v==null?null:'ABCDEFG'[c.filter(x=>v>x).length];
+const badge=(l,C)=>l?`<b class="lt" style="background:${C[l]};color:${'EFG'.includes(l)&&C===GES_C?'#fff':'#111'}">${l}</b>`:'<b class="lt" style="background:var(--line)">?</b>';
+function facts(h){const el=band(h.conso,[70,110,180,250,330,420]),gl=band(h.ges,[6,11,30,50,70,100]);
+  return `<div class="facts"><div class="f"><span>Living area</span><b>${h.surface} m²</b></div><div class="f"><span>Land</span><b>${h.land?h.land.toLocaleString('fr-FR')+' m²':'–'}</b>${h.land?'':'<div class="s">not given in the ad</div>'}</div>
+<div class="f"><span>Rooms</span><b>${h.rooms??'–'}</b>${h.bedrooms?`<div class="s">${h.bedrooms} bedrooms</div>`:''}</div>${h.year?`<div class="f"><span>Built</span><b>${h.year}</b></div>`:''}
+<div class="e"><span class="k">Rating</span>${badge(h.dpe,DPE_C)}<span class="s">${h.dpe?'official class':'not given'}</span><span class="k">Energy</span>${badge(el,DPE_C)}<span>${h.conso!=null?h.conso+' kWh/m²/yr':'<span class="s">no figure</span>'}</span>
+<span class="k">GES</span>${badge(gl,GES_C)}<span>${h.ges!=null?h.ges+' kg CO₂/m²/yr':'<span class="s">no figure</span>'}</span></div></div>`}
 const PAL=['#3f6fd8','#e0662e','#2f9e6b','#c2417a','#8a5cd6','#1f9fb3','#b58a12','#d64545'];
 function kpis(h){const ch=h.first_price&&h.first_price!==h.price?(h.price-h.first_price)/h.first_price*100:0,ppm=h.price/h.surface;
   const P=D.houses.filter(x=>x.place==='in'&&!x.gone).map(x=>x.price/x.surface).sort((a,b)=>a-b),med=P[P.length>>1],vs=med?(ppm-med)/med*100:null;
