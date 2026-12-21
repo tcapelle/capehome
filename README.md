@@ -1,7 +1,12 @@
 # Capehome
 
-Finds houses for sale in Chambéry and checks where each one really is. It merges the same house across portals and
-ranks them on location, garden, total project cost (price + notary + works) and looks.
+I got tired of house ads that wouldn't say where the house really is, or how long it had been on sale. Almost half the
+"Chambéry" ads are in another town, and the same house shows up on several portals at different prices. So I built Capehome
+with [Claude](https://claude.com/claude-code): a scraper and dashboard to study the housing market in my town.
+
+It reads the agency and notary portals every week and keeps every price it sees, so each house has a history. It
+works out the real address from the public register of energy certificates and merges the same house across portals.
+Then it ranks houses on location, garden, total project cost (price + notary + works) and looks.
 
 ![The Capehome dashboard: houses really in Chambéry, with price, size, garden, project cost and a match score](docs/dashboard.jpg)
 
