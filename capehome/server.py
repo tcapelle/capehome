@@ -70,4 +70,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def serve(port):
     print(f"Capehome dashboard: http://localhost:{port}", flush=True)
+    if not db.connect().execute("SELECT 1 FROM listings LIMIT 1").fetchone() and busy.acquire(blocking=False):
+        print("Empty database: reading the portals now (a few minutes), the page fills in as they come.", flush=True)
+        threading.Thread(target=run_refresh, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
