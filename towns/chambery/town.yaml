@@ -1,0 +1,44 @@
+# Everything Capehome knows about Chambéry. Personal choices (budget, sizes, portals) are in config.yaml.
+
+name: Chambéry
+postcode: "73000"
+insee: "73065"
+department: {code: "73", slug: savoie}
+region: auvergne-rhone-alpes              # as written in web addresses
+centre: {lat: 45.5666, lng: 5.9229}       # Fontaine des Éléphants; distances are measured from here
+communes: [chambery]                      # real towns to accept; add e.g. jacob-bellecombette, barberaz
+database: data/capehome.db                # without this line: data/<town folder>.db
+
+# Options for a portal of config.yaml that cannot be worked out from the lines above.
+portal_options:
+  bienici: {zone: "-74386"}               # Bien'ici's id for the town
+
+# Local agencies, read after the portals of config.yaml.
+portals:
+  - {name: Castel, reader: castel, url: https://castel-immobilier.fr}
+  - {name: Barnes, reader: barnes, url: https://www.barnes-montblanc.com}
+
+# Private sellers (no agency fees). Read through the browser because of its captcha, see README.
+leboncoin:
+  search_url: https://www.leboncoin.fr/recherche?category=9&locations=Chamb%C3%A9ry_73000&real_estate_type=1&owner_type=private
+
+# Agencies file houses in these nearby towns under "Chambéry 73000". Lower case, no accents, dashes for spaces.
+nearby: [aix-les-bains, apremont, barberaz, barby, bassens, bugey, challes-les-eaux, chignin, cognin, curienne, drumettaz,
+  hauteville, jacob-bellecombette, la-motte-servolex, la-ravoire, la-rochette, le-bourget-du-lac, les-mollettes, montagnole,
+  montmelian, myans, porte-de-savoie, saint-alban-leysse, saint-baldoph, saint-cassin, "saint-jean-d'arvey", saint-sulpice,
+  saint-thibaud-de-couz, sainte-helene-du-lac, sonnaz, verel-pragondran, vimines, viviers-du-lac, voglans]
+
+# Neighbourhoods as ads name them (centres from OpenStreetMap). "match" is a pattern tried on lower-case text without accents.
+# Most specific first; the town centre is added at the end on its own.
+districts:
+  - {name: Chambéry-le-Vieux, match: "chambery[- ]le[- ]vieux|^le vieux$", lat: 45.5979, lng: 5.9029}
+  - {name: Hauts-de-Chambéry, match: "(?:les )?hauts[- ]de[- ]chambery|chambery[- ]le[- ]haut|croix[- ]rouge", lat: 45.5850, lng: 5.9180}
+  - {name: Montjay, match: montjay, lat: 45.5679, lng: 5.9086}
+  - {name: Bissy, match: '\bbissy\b', lat: 45.5790, lng: 5.8900}
+  - {name: Les Charmettes, match: charmettes, lat: 45.5531, lng: 5.9297}
+  - {name: Lémenc, match: '\blemenc\b', lat: 45.5725, lng: 5.9257}
+  - {name: Laurier, match: "^laurier$|quartier (?:du )?laurier", lat: 45.5645, lng: 5.9277}
+  - {name: Biollay, match: '\bbiollay\b', lat: 45.5597, lng: 5.9031}
+  - {name: Bellevue, match: "quartier (?:de )?bellevue|colline de bellevue", lat: 45.5607, lng: 5.9188}
+  - {name: Mérande, match: '\bmerande\b', lat: 45.5701, lng: 5.9291}
+  - {name: Faubourg Montmélian, match: faubourg montmelian, lat: 45.5663, lng: 5.9310}

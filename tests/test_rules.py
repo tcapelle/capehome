@@ -1,8 +1,11 @@
+import re
+
 from capehome import db
 from capehome.parse import find_dpe, find_land, to_int
-from capehome.score import config, in_scope, locate, score, town
+from capehome.config import config
+from capehome.score import locate, score, town as other_town
 
-CFG = config()
+CFG = config("chambery")
 H = dict(title="Maison", description="", price=600000, surface=150, land=500, city="Chambéry")
 
 
@@ -28,6 +31,10 @@ def test_centre_is_not_claimed_by_proximity():
 
 def test_walk_time_is_a_distance():
     assert score({**H, "description": "à seulement 10 minutes à pied du centre-ville"}, CFG)["distance_km"] == 0.8
+
+
+def town(d):
+    return other_town(d, CFG)
 
 
 def test_other_towns_are_out():
@@ -68,8 +75,8 @@ def test_merge_history_and_disappearance():
 
 def test_official_neighbourhoods():
     from capehome.score import quartier
-    assert quartier(45.58139, 5.88116) == "Bissy"  # Rue de la Dent de Rossane
-    assert quartier(45.5666, 5.9229) == "Centre-ville" and quartier(45.55735, 5.9110) is None  # Jacob-Bellecombette
+    assert quartier(45.58139, 5.88116, CFG) == "Bissy"  # Rue de la Dent de Rossane
+    assert quartier(45.5666, 5.9229, CFG) == "Centre-ville" and quartier(45.55735, 5.9110, CFG) is None  # Jacob-Bellecombette
 
 
 def test_every_sighting_is_kept():
@@ -95,3 +102,23 @@ def test_same_certificate_means_same_house():
     assert len(db.houses(c, CFG)) == 1
     c.execute("UPDATE listings SET house_id=99 WHERE source='B'"); c.execute("INSERT INTO houses(id, first_seen, status) VALUES(99, '', 'shortlist')")
     assert db.merge_duplicates(c) == 1 and [h["status"] for h in db.houses(c, CFG)] == ["shortlist"]
+
+
+def test_another_town_only_needs_its_folder():
+    cfg, c = config("annecy"), db.connect(":memory:")
+    db.save(c, "A", [ad(1, city="Annecy", description="Belle maison en plein centre d'Annecy"),
+                     ad(2, city="Annecy", surface=100, title="CRUSEILLES - MAISON"), ad(3, city="Chambéry", surface=120)])
+    c.execute("INSERT INTO houses(id, first_seen, loc_status, loc_town, loc_lat, loc_lng) VALUES(9, '2026-12-01', 'address', 'Annecy', 45.9, 6.13)")
+    c.execute("UPDATE listings SET house_id=9 WHERE source_id='1'")
+    hs = {h["ads"][0]["url"][-1]: h for h in db.houses(c, cfg)}
+    assert {k: h["place"] for k, h in hs.items()} == {"1": "in", "2": "out", "3": "out"}
+    assert hs["1"]["distance_km"] < 1 and cfg["database"] != CFG["database"]
+    assert locate({**H, "description": "en plein centre d'Annecy"}, cfg)[:2] == (cfg["centre"]["lat"], cfg["centre"]["lng"])
+
+
+def test_the_code_names_no_town():
+    from pathlib import Path
+    import capehome
+    folder = Path(capehome.__file__).parent
+    for f in [*folder.glob("*.py"), folder.parent / "web" / "index.html"]:
+        assert not re.search(r"chamb[ée]ry|730\d\d", f.read_text(), re.I), f.name

@@ -36,7 +36,8 @@ On a Mac you can also double-click `Capehome.command`: it starts the dashboard a
 
 ```bash
 uv run capehome serve                                  # dashboard on http://localhost:8473
-uv run capehome refresh                                # read every portal in config.yaml
+uv run capehome refresh                                # read every portal
+uv run capehome --town annecy serve --port 8474        # same thing for another town
 uv run capehome refresh --only "Bien'ici"              # read one portal
 uv run capehome import-leboncoin data/leboncoin.json   # private sellers, see below
 uv run capehome review                                 # photo sheets of houses not rated yet
@@ -47,7 +48,7 @@ uv run pytest
 
 ## How it works
 
-- **Sources**, in the `portals` list of config.yaml:
+- **Sources**, in the `portals` list of config.yaml, plus local agencies in `towns/chambery/town.yaml`:
   - Notaires de France.
   - Bien'ici and Figaro Immobilier. These aggregators also carry networks that block scripts, such as Capifrance.
   - Castel, LeSiteImmo, Laforêt, Square Habitat, FNAIM, Espaces Atypiques, Barnes, Orpi.
@@ -60,11 +61,11 @@ uv run pytest
     addresses (`capehome/register.py`).
   - Houses are then sorted into "In Chambéry", "Not in Chambéry" or "Location to check".
   - Unmatched houses are retried every 3 days.
-  - Neighbourhoods are the official INSEE districts (`capehome/quartiers.json`).
+  - Neighbourhoods are the official INSEE districts (`towns/chambery/quartiers.json`).
 - **Duplicates**: ads with the same energy-certificate figures count as one house, even when agencies disagree on the room count.
 - **History**: every refresh records each ad's price in `data/capehome.db`, so each house's page can chart prices over time.
 - **leboncoin** covers private sellers (no agency fees). It needs a real browser:
-  1. Open the `leboncoin.search_url` from config.yaml.
+  1. Open the `leboncoin.search_url` from `towns/chambery/town.yaml`.
   2. Run `scripts/leboncoin.js`.
   3. Save the result as `data/leboncoin.json`.
   4. Import it.
@@ -73,78 +74,48 @@ uv run pytest
 - **Looks**: `taste.md` says what "looks nice" means. Ratings are saved with `capehome style`.
 - **Works costs** are rough guesses from the ad's wording and energy rating, not quotes.
 
-## Using config.yaml for another town
+## Settings
 
-All settings live in `config.yaml`, read again on every refresh and page load.
+There are two places:
 
-### 1. The search
+- **`config.yaml`** says what you want: the town, sizes, prices, budget, works costs, weights, and the national portals.
+- **`towns/<town>/`** says everything about the place. Chambéry is the default.
 
-```yaml
-search:
-  communes: [annecy]          # real towns to accept, lower case, no accents, dashes for spaces
-  min_surface: 80
-  min_price: 150000
-  max_price: 1100000
-centre: {lat: 45.8992, lng: 6.1294}   # distances are measured from here
-budget: {total: 1000000, notary_rate: 0.08}
-```
+Nothing in the code names a town, so moving to another one means adding a folder.
 
-`communes` decides which houses land in "In <town>". Add neighbouring towns you'd accept, e.g.
-`[chambery, jacob-bellecombette]`.
+### Adding a town
 
-### 2. The portals
+1. Copy `towns/annecy/town.yaml`, a small working example, to `towns/<town>/town.yaml` and change it:
 
-Each entry names a **reader**, the function in `capehome/sources.py` that understands that site, plus its options:
+   | Setting | What it is |
+   |---|---|
+   | `name`, `postcode`, `insee`, `department`, `region` | Used to work out each portal's address. `https://geo.api.gouv.fr/communes?nom=annecy` gives the codes. |
+   | `centre` | The point distances are measured from. |
+   | `communes` | The real towns to accept. Add neighbours you'd live in, e.g. `[chambery, jacob-bellecombette]`. |
+   | `portal_options: bienici: zone` | Open `https://res.bienici.com/suggest.json?q=annecy` and take the `zoneIds` of the entry whose `type` is `city`. |
+   | `nearby` | Other towns that ads mention, so a house there isn't taken for one in yours. |
+   | `leboncoin: search_url` | Optional. The address of your private-seller search. |
+   | `districts` | Optional. Neighbourhoods as ads name them, with a position. |
+   | `portals` | Optional. Local agencies, such as Castel for Chambéry. |
+   | `skip_portals` | Optional. Readers that have nothing for this town, e.g. `[espaces_atypiques]`. |
 
-```yaml
-portals:
-  - name: Notaires de France
-    reader: notaires
-    delay: 10                          # seconds between two requests; follow the site's robots.txt
-    options: {departements: ["74"]}    # the département number
-  - name: Bien'ici
-    reader: bienici
-    delay: 2
-    options: {zone: "-<id>"}           # see below
-  - name: Figaro Immobilier
-    reader: figaro
-    delay: 5
-    options: {path: immobilier-vente-maison-annecy+74000}
-  - {name: Castel, reader: castel, enabled: false}   # skip a portal without deleting it
-```
+2. Optional: add `quartiers.json` with the neighbourhood boundaries, as in `towns/chambery/`. Without it, the
+   neighbourhood buttons are hidden.
+3. Try it: `uv run capehome --town <town> serve --port 8474`. To make it the default, set `town` in config.yaml.
 
-Finding the options for a new town:
-
-| Reader | Option | Where to find it |
-|---|---|---|
-| `notaires` | `departements` | The département number, e.g. `"74"` for Haute-Savoie. The town filter comes from `communes`. |
-| `bienici` | `zone` | Open `https://res.bienici.com/suggest.json?q=annecy` and take the `zoneIds` of the entry whose `type` is `city`, e.g. `-6791758` for Annecy. |
-| `figaro` | `path` | Search houses for sale in the town on immobilier.lefigaro.fr and copy the last part of the address, e.g. `immobilier-vente-maison-annecy+74000`. |
-
-These three portals cover most agencies in any French town. The other readers (Castel, LeSiteImmo, Laforêt, Square
-Habitat, FNAIM, Espaces Atypiques, Barnes, Orpi) are still written for Chambéry. Set `enabled: false` on them, or
-write a reader for the new town (see below).
-
-Also change `leboncoin.search_url` to the same search in your town.
-
-### 3. What still says Chambéry in the code
-
-- **Neighbourhoods**: `capehome/quartiers.json` holds Chambéry's INSEE districts. Without new districts the
-  neighbourhood chips stay empty, but everything else works.
-- **Town names**: `DISTRICTS` and `TOWNS` in `capehome/score.py` are the place names that ads mention. They let
-  Capehome guess a town before the register confirms it.
-- **The register**: when a certificate has no map position, `capehome/register.py` searches by postcode starting with `73`.
-- **Labels**: the dashboard title and tab names in `web/index.html`.
+Each town has its own database, so two towns never mix.
 
 ### Adding a portal
 
-1. Write a function in `capehome/sources.py` with the signature `reader(web, known, communes, **options)`.
+1. Write a function in `capehome/sources.py` with the signature `reader(web, known, town, **options)`.
    - It should yield one dict per house, with `source_id`, `url`, `city`, `price`, `surface` and any other fields it
      can read: land, rooms, DPE, energy figures, photos, description.
    - Use `web.get(url)`: it sends Capehome's honest user agent and waits `delay` seconds between requests.
+   - `town` holds the town's name, `slug`, `postcode`, `insee` code, `department`, `region` and `communes`. Build the
+     address from it.
    - `known` holds the ids already saved, so skip their detail pages.
 2. Add it to `SOURCES` in that file.
-3. Add an entry to `portals` in config.yaml.
+3. Add an entry to `portals` in config.yaml, or in the town's `town.yaml` for a local agency.
 4. Run `uv run capehome refresh --only "<name>"`.
 
 A portal that blocks scripts, asks for a captcha or forbids it in robots.txt goes in `refused`, not in `portals`.

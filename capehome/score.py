@@ -1,56 +1,38 @@
-import json
 """Transparent scoring: location, garden, budget, style. Every number shown on the dashboard comes from here."""
 import math
 import re
-import yaml
-from pathlib import Path
+from functools import lru_cache
 
 from .parse import norm
 
-ROOT = Path(__file__).resolve().parent.parent
 
-# Neighbourhood centres (OpenStreetMap). Order matters: most specific first.
-DISTRICTS = [
-    ("Chambéry-le-Vieux", r"chambery[- ]le[- ]vieux|^le vieux$", 45.5979, 5.9029),
-    ("Hauts-de-Chambéry", r"(?:les )?hauts[- ]de[- ]chambery|chambery[- ]le[- ]haut|croix[- ]rouge", 45.5850, 5.9180),
-    ("Montjay", r"montjay", 45.5679, 5.9086),
-    ("Bissy", r"\bbissy\b", 45.5790, 5.8900),
-    ("Les Charmettes", r"charmettes", 45.5531, 5.9297),
-    ("Lémenc", r"\blemenc\b", 45.5725, 5.9257),
-    ("Laurier", r"^laurier$|quartier (?:du )?laurier", 45.5645, 5.9277),
-    ("Biollay", r"\bbiollay\b", 45.5597, 5.9031),
-    ("Bellevue", r"quartier (?:de )?bellevue|colline de bellevue", 45.5607, 5.9188),
-    ("Mérande", r"\bmerande\b", 45.5701, 5.9291),
-    ("Faubourg Montmélian", r"faubourg montmelian", 45.5663, 5.9310),
-    ("Centre-ville", r"hyper[- ]?centre|plein centre|coeur (?:de |du )?(?:la )?(?:ville|chambery|centre)|centre historique|\bcentre[- ]ville\b", 45.5666, 5.9229),
-]
-# Agencies file houses in these towns under "Chambéry 73000".
-TOWNS = """aix-les-bains apremont barberaz barby bassens bugey challes-les-eaux chignin cognin curienne drumettaz hauteville
-jacob-bellecombette la-motte-servolex la-ravoire la-rochette le-bourget-du-lac les-mollettes montagnole montmelian myans porte-de-savoie
-saint-alban-leysse saint-baldoph saint-cassin saint-jean-d'arvey saint-sulpice saint-thibaud-de-couz sainte-helene-du-lac sonnaz
-verel-pragondran vimines viviers-du-lac voglans""".split()
-TOWN_RE = "|".join(t.replace("-", "[- ]") for t in TOWNS)
+@lru_cache
+def centre_patterns(name):
+    """How ads of a town speak of its centre -> (is the centre, is only near the centre)"""
+    name = re.escape(name)
+    here = rf"hyper[- ]?centre|plein centre|coeur (?:de |du )?(?:la )?(?:ville|{name}|centre)|centre historique|\bcentre[- ]ville\b"
+    centre = rf"(?:centre[- ]ville|(?:hyper[- ]?|plein )?centre|coeur de (?:la )?ville|coeur de {name}|centre historique)"
+    # "5 minutes du centre-ville" or "le centre se rejoint en quelques minutes" is not the centre.
+    near = re.compile(r"(?:proche|proximite|pres|minutes?|mn|min|acces|pas|distance|portes|rejoindre|km|metres|rapide)\b[^.!?]{0,60}?" + centre
+                      + "|" + centre + r"[^.!?]{0,40}(?:rejoint|accessible|minutes|a pied)")
+    return here, near
 
-CENTRE = r"(?:centre[- ]ville|(?:hyper[- ]?|plein )?centre|coeur de (?:la )?ville|coeur de chambery|centre historique)"
-# "5 minutes du centre-ville" or "le centre se rejoint en quelques minutes" is not the centre.
-NEAR = re.compile(r"(?:proche|proximite|pres|minutes?|mn|min|acces|pas|distance|portes|rejoindre|km|metres|rapide)\b[^.!?]{0,60}?" + CENTRE
-                  + "|" + CENTRE + r"[^.!?]{0,40}(?:rejoint|accessible|minutes|a pied)")
+
 WALK = re.compile(r"(\d{1,2})\s*(?:minutes?|min|mn)\.? a pied (?:du|de l')\s*(?:hyper[- ]?)?(?:centre|coeur)")
 
 
-def town(d):
+def town(d, cfg):
     """The other town this ad is really in, or None."""
+    if not cfg["places"]["nearby"]:
+        return None
+    towns = "|".join(re.escape(t).replace(r"\-", "[- ]") for t in cfg["places"]["nearby"])
     title, desc = norm(d.get("title")), norm(d.get("description"))
-    title = re.sub(r"(?:limite|proche|pres de|vers)\s+(?:" + TOWN_RE + ")", " ", title)
-    m = (re.search(rf"\b({TOWN_RE})\b", title)
-         or re.search(rf"(?:situee?s?|implantee?|hauteurs|commune|vous propose)\s*:?\s*(?:(?:a|au|aux|de|sur|dans)\s+)*({TOWN_RE})\b", desc))
+    title = re.sub(r"(?:limite|proche|pres de|vers)\s+(?:" + towns + ")", " ", title)
+    m = (re.search(rf"\b({towns})\b", title)
+         or re.search(rf"(?:situee?s?|implantee?|hauteurs|commune|vous propose)\s*:?\s*(?:(?:a|au|aux|de|sur|dans)\s+)*({towns})\b", desc))
     if not m and d.get("district"):
-        m = re.fullmatch(rf"({TOWN_RE})", norm(d["district"]))
+        m = re.fullmatch(rf"({towns})", norm(d["district"]))
     return m.group(1).replace(" ", "-") if m else None
-
-
-def config():
-    return yaml.safe_load((ROOT / "config.yaml").read_text())
 
 
 def km(a, b, c, d):
@@ -64,11 +46,14 @@ def locate(h, cfg):
     loc = h.get("loc") or {}
     if loc.get("lat"):
         return loc["lat"], loc["lng"], loc["status"], None
-    text = NEAR.sub(" ", norm(" ".join(filter(None, [h.get("title"), h.get("description")]))))
+    here, near = centre_patterns(norm(cfg["town"]["name"]))
+    districts = [(d["name"], d["match"], d["lat"], d["lng"]) for d in cfg["places"]["districts"]]
+    districts.append(("Centre-ville", here, cfg["centre"]["lat"], cfg["centre"]["lng"]))
+    text = near.sub(" ", norm(" ".join(filter(None, [h.get("title"), h.get("description")]))))
     named = h.get("district")
     hit = None
     for source in (norm(named) if named else "", norm(h.get("title")), text):
-        hit = next((x for x in DISTRICTS if re.search(x[1], NEAR.sub(" ", source))), None)
+        hit = next((x for x in districts if re.search(x[1], near.sub(" ", source))), None)
         if hit:
             break
     name = hit[0] if hit else named
@@ -81,14 +66,11 @@ def locate(h, cfg):
     return None, None, "unknown", name
 
 
-QUARTIERS = json.loads((Path(__file__).parent / "quartiers.json").read_text())  # INSEE IRIS boundaries of Chambéry
-
-
-def quartier(lat, lng):
-    """The official Chambéry neighbourhood a point falls in."""
+def quartier(lat, lng, cfg):
+    """The official neighbourhood (INSEE boundaries) a point falls in."""
     if lat is None:
         return None
-    for name, rings in QUARTIERS.items():
+    for name, rings in cfg["places"]["quartiers"].items():
         for ring in rings:
             inside = False
             for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):

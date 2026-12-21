@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Capehome · Chambéry</title>
+<title>Capehome</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin>
 <style>
 :root{color-scheme:light dark;--bg:#eef1ef;--card:#fff;--ink:#1d2724;--soft:#5c6a65;--line:#d5dcd8;--pine:#1f5c4a;--pine-bg:#dcebe4;--brick:#a8432a;--brick-bg:#f6e2db;--c1:#1f5c4a;--c2:#8fb3a4;--c3:#d99a4e}
@@ -70,7 +70,7 @@ footer{max-width:1500px;margin:auto;padding:0 24px 40px;color:var(--soft);font-s
 </style>
 </head>
 <body>
-<header><h1>Houses in Chambéry</h1><span id="sum"></span><button class="btn" id="refresh">Check agencies now</button></header>
+<header><h1 id="h1">Houses</h1><span id="sum"></span><button class="btn" id="refresh">Check agencies now</button></header>
 <div class="bar"><div>
   <div class="seg" id="tabs" role="group" aria-label="Status"></div>
   <select id="sort" aria-label="Sort by"><option value="score">Best match</option><option value="first_seen">Newest</option><option value="total">Lowest project cost</option><option value="distance_km">Closest to centre</option><option value="land">Biggest garden</option><option value="style_score">Best looking</option></select>
@@ -87,13 +87,14 @@ footer{max-width:1500px;margin:auto;padding:0 24px 40px;color:var(--soft);font-s
 <script>
 const $=i=>document.getElementById(i), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const url=u=>/^https?:\/\//.test(u||'')?esc(u):'#', eur=n=>n==null?'?':Math.round(n).toLocaleString('fr-FR')+' €', k=n=>n>=1e6?(n/1e6).toLocaleString('fr-FR',{maximumFractionDigits:2})+' M€':Math.round(n/1000)+' k€';
-const TABS=[['active','In Chambéry'],['shortlist','Shortlist'],['visit','To visit'],['check','Location to check'],['out','Not in Chambéry'],['rejected','Rejected'],['gone','Off the market']];
+const TOWN=()=>D.config.town.name;
+const TABS=[['active',()=>'In '+TOWN()],['shortlist','Shortlist'],['visit','To visit'],['check','Location to check'],['out',()=>'Not in '+TOWN()],['rejected','Rejected'],['gone','Off the market']];
 let D={houses:[],runs:[]},tab='active',map,layer,timer;
 const inTab=(h,t)=>t==='gone'?h.gone:!h.gone&&(t==='active'?h.status!=='rejected'&&h.place==='in':t==='check'||t==='out'?h.status!=='rejected'&&h.place===t:h.status===t);
 const first=()=>D.houses.map(h=>h.first_seen.slice(0,10)).sort()[0];
 const fresh=h=>h.first_seen.slice(0,10)>first()&&Date.now()-new Date(h.first_seen)<4*864e5;
 const PROOF={address:'address confirmed by the energy certificate register',probable:'probable match in the energy certificate register',seller:'street entered by the seller'};
-function where(h){const Q=h.quartier?h.quartier+' · ':'';if(h.loc.lat||h.place==='out'){const d=h.distance_km,n=h.loc.address||(h.place==='out'?'Really in '+(h.town||'another town'):'Chambéry');return Q+n+(d==null?'':' · '+(d<1?Math.round(d*100)*10+' m':d.toFixed(1)+' km')+' from centre')}
+function where(h){const Q=h.quartier?h.quartier+' · ':'';if(h.loc.lat||h.place==='out'){const d=h.distance_km,n=h.loc.address||(h.place==='out'?'Really in '+(h.town||'another town'):TOWN());return Q+n+(d==null?'':' · '+(d<1?Math.round(d*100)*10+' m':d.toFixed(1)+' km')+' from centre')}
   const d=h.distance_km;if(d==null)return (h.district?h.district+' · ':'')+'location not verified';
   const t=d<.15?'in the centre':(d<1?Math.round(d*100)*10+' m':d.toFixed(1).replace('.',',')+' km')+' from centre';return 'Not verified · the ad suggests '+(h.district?h.district+', ':'')+t}
 function bud(h){const m=Math.max(D.config.budget.total,h.total),w=x=>(x/m*100)+'%';return `<div class="bud" role="img" aria-label="Project ${eur(h.total)} of ${eur(D.config.budget.total)}"><i style="width:${w(h.price)};background:var(--c1)"></i><i style="width:${w(h.notary)};background:var(--c2)"></i><i style="width:${w(h.works)};background:var(--c3)"></i></div>`}
@@ -107,19 +108,19 @@ function card(h){return `<button class="card ${h.gone?'off':''}" data-id="${h.id
 ${bud(h)}<div class="pr"><span class="s">Project ${k(h.total)}</span>${left(h)}</div>${h.style_note?`<div class="note">${esc(h.style_note)}</div>`:''}</div></button>`}
 const OFF=new Set(JSON.parse(localStorage.getItem('capehome.off-quartiers')||'[]'));
 function quartiers(){const c={};D.houses.filter(h=>inTab(h,'active')).forEach(h=>c[h.quartier||'?']=(c[h.quartier||'?']||0)+1);
-  const names=[...Object.keys(D.quartiers),'?'].sort((a,b)=>a==='?'?1:b==='?'?-1:a.localeCompare(b,'fr'));
+  const names=[...D.quartiers,'?'].sort((a,b)=>a==='?'?1:b==='?'?-1:a.localeCompare(b,'fr'));
   $('qs').innerHTML='<b>Neighbourhoods</b>'+names.filter(q=>q!=='?'||c['?']).map(q=>`<button data-q="${esc(q)}" aria-pressed="${!OFF.has(q)}" ${c[q]?'':'disabled title="No house here now"'}>${q==='?'?'Not placed yet':esc(q)} ${c[q]||0}</button>`).join('')+'<button class="all" data-q="*">All</button><button class="all" data-q="-">None</button>'}
 function draw(){quartiers();const n=t=>D.houses.filter(h=>inTab(h,t)).length;
-  $('tabs').innerHTML=TABS.map(([t,l])=>`<button data-t="${t}" aria-pressed="${t===tab}">${l} ${n(t)||''}</button>`).join('');
+  $('tabs').innerHTML=TABS.map(([t,l])=>`<button data-t="${t}" aria-pressed="${t===tab}">${esc(typeof l==='function'?l():l)} ${n(t)||''}</button>`).join('');
   const L=list(),A=D.houses.filter(h=>inTab(h,'active')),O=D.houses.filter(h=>inTab(h,'out')).length;
-  $('sum').textContent=`${A.length} really in Chambéry, ${A.filter(h=>!h.over_budget).length} within ${k(D.config.budget.total)} including notary and works. ${O} advertised as Chambéry are elsewhere.`;
+  $('sum').textContent=`${A.length} really in ${TOWN()}, ${A.filter(h=>!h.over_budget).length} within ${k(D.config.budget.total)} including notary and works. ${O} advertised as ${TOWN()} are elsewhere.`;
   $('grid').innerHTML=L.map(card).join('')||'<div class="empty">No house matches these filters.</div>';$('grid').style.display=L.length?'':'block';
   $('foot').innerHTML='Last read: '+D.runs.map(r=>`${esc(r.source)} ${new Date(r.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}${r.ok?` (${r.found})`:` <span class="over" title="${esc(r.error)}">failed</span>`}`).join(' · ');
   $('refresh').disabled=D.refreshing;$('refresh').textContent=D.refreshing?'Checking…':'Check agencies now';
   if(!$('tbl').hidden)drawTable(L);if(!$('map').hidden)drawMap(L)}
 const COLS=[['price','Price'],['title','Title','l'],['quartier','Where','l'],['rooms','Rooms'],['surface','m²'],['land','Garden'],['ppm','€/m²'],['total','Project'],['dpe','DPE'],['score','Match'],['first_seen','Seen']];
 let TS=null;
-function place(h){if(h.place==='in')return (h.quartier||'Chambéry')+(SURE(h)?'':h.loc.status==='probable'?' (probable)':' (approx.)');if(h.place==='out')return 'Really '+(h.town||'elsewhere');return 'To check'+(h.district?' · ad says '+h.district:'')}
+function place(h){if(h.place==='in')return (h.quartier||TOWN())+(SURE(h)?'':h.loc.status==='probable'?' (probable)':' (approx.)');if(h.place==='out')return 'Really '+(h.town||'elsewhere');return 'To check'+(h.district?' · ad says '+h.district:'')}
 function drawTable(L){const s=TS||{k:$('sort').value,d:['total','distance_km'].includes($('sort').value)?1:-1};
   const v=(h,c)=>c==='ppm'?h.price/h.surface:c==='quartier'?place(h):h[c];
   const R=[...L].sort((a,b)=>{const x=v(a,s.k),y=v(b,s.k);if(x==null||x==='')return 1;if(y==null||y==='')return -1;return (typeof x==='string'?x.localeCompare(y,'fr'):x-y)*s.d||b.score-a.score});
@@ -169,7 +170,7 @@ function kpis(h){const ch=h.first_price&&h.first_price!==h.price?(h.price-h.firs
   const y=h.days_listed>=365?(h.days_listed/365).toFixed(1).replace('.0','')+' years':h.days_listed+' days';
   return `<div class="kpis"><div><b>${eur(h.price)}</b><span>${ch?`<span class="${ch<0?'lo':'hi'}">${ch>0?'+':''}${ch.toFixed(1)}%</span> since first price`:'no price change seen'}</span></div>
 <div><b>${y}</b><span>on sale (since ${new Date(h.listed_since).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})})</span></div>
-<div><b>${eur(ppm)}</b><span>per m²</span></div>${vs!=null&&h.place==='in'?`<div><b class="${vs<-10?'lo':vs>10?'hi':''}">${vs>0?'+':''}${vs.toFixed(0)}%</b><span>vs median of Chambéry houses here</span></div>`:''}</div>`}
+<div><b>${eur(ppm)}</b><span>per m²</span></div>${vs!=null&&h.place==='in'?`<div><b class="${vs<-10?'lo':vs>10?'hi':''}">${vs>0?'+':''}${vs.toFixed(0)}%</b><span>vs median of ${esc(TOWN())} houses here</span></div>`:''}</div>`}
 async function history_(h){let A;try{A=(await(await fetch('/api/house/'+h.id+'/history')).json()).ads}catch(e){$('chart').innerHTML='<p class="s">Could not load the history.</p>';return}
   if(!$('chart'))return;const end=Date.now(),T=s=>new Date(s).getTime();
   const L=A.map((a,i)=>{const pts=a.points.map(p=>[T(p[0]),p[1]]),pub=a.posted?T(a.posted):null;if(pub&&pub<pts[0][0])pts.unshift([pub,pts[0][1],1]);return {...a,c:PAL[i%PAL.length],pts,stop:a.gone_at?T(a.gone_at):end}});
@@ -187,8 +188,8 @@ let mm;function mini(h){if(!h.lat||!window.L||!$('mini'))return;if(mm){mm.remove
   mm=window.L.map('mini',{scrollWheelZoom:false}).setView([h.lat,h.lng],SURE(h)?16:14);window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'origin',attribution:'© OpenStreetMap'}).addTo(mm);
   window.L.circleMarker([h.lat,h.lng],{radius:9,color:'#fff',weight:3,fillColor:'#e0662e',fillOpacity:1,dashArray:SURE(h)?null:'3'}).addTo(mm)}
 async function post(p,b){const r=await fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});if(!r.ok)alert('That was not saved. Is the dashboard server still running?');return r.ok}
-async function load(){D=await(await fetch('/api/houses')).json();draw();clearTimeout(timer);if(D.refreshing)timer=setTimeout(load,4000)}
-document.addEventListener('click',async e=>{const q=e.target.closest('[data-q]');if(q){const v=q.dataset.q;if(v==='*')OFF.clear();else if(v==='-')Object.keys(D.quartiers).concat('?').forEach(x=>OFF.add(x));else OFF.has(v)?OFF.delete(v):OFF.add(v);localStorage.setItem('capehome.off-quartiers',JSON.stringify([...OFF]));return draw()}
+async function load(){D=await(await fetch('/api/houses')).json();document.title='Capehome · '+TOWN();$('h1').textContent='Houses in '+TOWN();$('qs').hidden=!D.quartiers.length;draw();clearTimeout(timer);if(D.refreshing)timer=setTimeout(load,4000)}
+document.addEventListener('click',async e=>{const q=e.target.closest('[data-q]');if(q){const v=q.dataset.q;if(v==='*')OFF.clear();else if(v==='-')D.quartiers.concat('?').forEach(x=>OFF.add(x));else OFF.has(v)?OFF.delete(v):OFF.add(v);localStorage.setItem('capehome.off-quartiers',JSON.stringify([...OFF]));return draw()}
   const col=e.target.closest('[data-col]');if(col){const c=col.dataset.col,cur=TS||{k:$('sort').value,d:-1};TS={k:c,d:cur.k===c?-cur.d:(['total','ppm','price','quartier','title'].includes(c)?1:-1)};return draw()}
   const fav=e.target.closest('[data-fav],[data-hide]');if(fav){const h=D.houses.find(x=>x.id==(fav.dataset.fav||fav.dataset.hide));return setStatus(h,fav.dataset.fav?(h.status==='shortlist'?'new':'shortlist'):(h.status==='rejected'?'new':'rejected'))}
   const t=e.target.closest('[data-id],[data-t],[data-s],[data-close]');if(e.target===$('dlg'))return $('dlg').close();if(!t)return;

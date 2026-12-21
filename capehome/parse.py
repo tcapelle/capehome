@@ -14,6 +14,11 @@ def norm(s):
     return re.sub(r"\s+", " ", strip_accents(s).lower().replace("’", "'").replace("œ", "oe")).strip()
 
 
+def slug(s):
+    """'Aix les Bains' -> 'aix-les-bains'"""
+    return norm(s).replace(" ", "-")
+
+
 def to_int(s):
     if s is None or s == "":
         return None

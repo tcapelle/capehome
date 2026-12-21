@@ -1,0 +1,20 @@
+# A second town, kept small: it proves the engine does not depend on Chambéry, and serves as a model for a new one.
+# Try it with `uv run capehome --town annecy serve --port 8474`. See towns/chambery/town.yaml for every possible setting.
+
+name: Annecy
+postcode: "74000"
+insee: "74010"
+department: {code: "74", slug: haute-savoie}
+region: auvergne-rhone-alpes
+centre: {lat: 45.8992, lng: 6.1294}
+communes: [annecy]
+
+portal_options:
+  bienici: {zone: "-6791758"}
+skip_portals: [espaces_atypiques]         # no page for this département
+
+# Communes within 16 km (geo.api.gouv.fr)
+nearby: [alby-sur-cheran, alex, allonzier-la-caille, argonay, bluffy, charvonnex, chavanod, choisy, cruseilles, cuvat,
+  dingy-saint-clair, duingt, epagny-metz-tessy, filliere, groisy, gruffy, la-balme-de-sillingy, lathuile, lovagny,
+  menthon-saint-bernard, montagny-les-lanches, nonglard, poisy, quintal, rumilly, saint-felix, saint-jorioz, sevrier,
+  sillingy, talloires-montmin, thones, veyrier-du-lac, villaz, villy-le-pelloux, viuz-la-chiesaz]

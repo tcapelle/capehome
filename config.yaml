@@ -1,12 +1,12 @@
-# Capehome settings. Re-open the dashboard after a change; the next refresh uses the new portal list.
+# What you are looking for. Everything about the place itself is in towns/<town>/town.yaml.
+# Re-open the dashboard after a change; the next refresh uses the new portal list.
+
+town: chambery              # a folder in towns/; `capehome --town annecy serve` overrides it
 
 search:
-  communes: [chambery]      # real towns to accept; add e.g. jacob-bellecombette, barberaz
   min_surface: 80           # m², drops tiny houses and flats in disguise
   min_price: 150000         # below this it is an annexe, a plot or a scam
   max_price: 1100000        # asking price; the real limit is the project budget
-
-centre: {lat: 45.5666, lng: 5.9229}   # Fontaine des Éléphants
 
 budget:
   total: 1000000            # price + notary + works
@@ -24,6 +24,7 @@ weights: {location: 30, garden: 25, budget: 25, style: 20}   # sums to 100
 
 # Portals read on every refresh, in this order. Set enabled: false to skip one.
 # "reader" is the function in capehome/sources.py that understands that site; "options" are passed to it.
+# Web addresses are worked out from the town; a town can add options and local agencies in its town.yaml.
 # "delay" is the pause in seconds between two requests to the site (respect its robots.txt).
 portals:
   - name: Notaires de France
@@ -31,30 +32,23 @@ portals:
     url: https://www.immobilier.notaires.fr
     delay: 10               # the site's robots.txt asks for 10 s
     options:
-      departements: ["73"]
       transactions: [VENTE, VNI, VAE]   # classic sale, interactive sale (36h-immo), auction
   - name: Bien'ici                     # aggregator: most local agencies, networks and independent agents
     reader: bienici
     url: https://www.bienici.com
     delay: 2
-    options: {zone: "-74386"}           # Bien'ici's id for Chambéry
   - name: Figaro Immobilier             # aggregator: also carries Capifrance, IAD, eXp, Propriétés Privées
     reader: figaro
     url: https://immobilier.lefigaro.fr
     delay: 5
-    options: {path: immobilier-vente-maison-chambery+73000}
-  - {name: Castel, reader: castel, url: https://castel-immobilier.fr}
   - {name: LeSiteImmo, reader: lesiteimmo, url: https://www.lesiteimmo.com}   # many local agencies
   - {name: Laforêt, reader: laforet, url: https://www.laforet.com}
   - {name: Square Habitat, reader: squarehabitat, url: https://www.squarehabitat.fr}
   - {name: FNAIM, reader: fnaim, url: https://www.fnaim.fr}
   - {name: Espaces Atypiques, reader: espaces_atypiques, url: https://www.espaces-atypiques.com}
-  - {name: Barnes, reader: barnes, url: https://www.barnes-montblanc.com}
   - {name: Orpi, reader: orpi, url: https://www.orpi.com}
 
-# Private sellers (no agency fees). Read through the browser because of its captcha, see README.
-leboncoin:
-  search_url: https://www.leboncoin.fr/recherche?category=9&locations=Chamb%C3%A9ry_73000&real_estate_type=1&owner_type=private
+# leboncoin (private sellers): its search_url is in towns/<town>/town.yaml.
 
 # Sites that refuse automated reading (403 or a bot check). Capehome does not try them; their ads mostly
 # reach us through Bien'ici and Figaro Immobilier, which they publish to.

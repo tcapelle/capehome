@@ -1,7 +1,7 @@
 """Finds where a house really is.
 
 Every house for sale needs an energy certificate, and ADEME publishes them with their address. An ad's exact
-consumption, emissions, date and floor area usually single out one certificate. Agencies' "Chambéry" label is never trusted.
+consumption, emissions, date and floor area usually single out one certificate. The town in the ad is never trusted.
 """
 import time
 from datetime import date, timedelta
@@ -61,7 +61,7 @@ def choose(rows, surface, conso, ges, dated, year=None):
     return None, "could be: " + "; ".join(address(r) for e, r in ranked[:3] if e <= 3) if ranked and ranked[0][0] <= 3 else "no certificate fits"
 
 
-def find(surface, conso, ges, day, centre, year=None):
+def find(surface, conso, ges, day, centre, department, year=None):
     box = f"conso_5_usages_par_m2_ep:[{conso * .98 - 1:.1f} TO {conso * 1.02 + 1:.1f}] AND emission_ges_5_usages_par_m2:[{ges - 1} TO {ges + 1}]"
     if day:
         d = date.fromisoformat(day)
@@ -70,9 +70,9 @@ def find(surface, conso, ges, day, centre, year=None):
         hit, how = choose(query(f"{dates} AND {box}", centre), surface, conso, ges, True)
         if hit:
             return hit, how
-        # some certificates were never geocoded, so a search around Chambéry misses them
+        # some certificates were never geocoded, so a search around the town misses them
         rows = [r for r in query(f"{dates} AND {box} AND surface_habitable_logement:[{surface - 2} TO {surface + 2}]")
-                if not r.get("_geopoint") and str(r.get("code_postal_brut") or "").startswith("73")]
+                if not r.get("_geopoint") and str(r.get("code_postal_brut") or "").startswith(department)]
         hit, how = choose(rows, surface, conso, ges, True)
         if hit:
             return hit, how
@@ -90,11 +90,11 @@ def geocode(text):
     return (f[0]["geometry"]["coordinates"][1], f[0]["geometry"]["coordinates"][0]) if f else (None, None)
 
 
-def locate_house(h, centre):
+def locate_house(h, centre, department):
     """h needs surface, conso, ges, dpe_date and, for private ads, the seller's own lat/lng."""
     out = dict(status="none", address=None, town=None, lat=None, lng=None, note=None)
     if h.get("conso") and h.get("ges") is not None and h.get("surface"):
-        hit, how = find(h["surface"], h["conso"], h["ges"], h.get("dpe_date"), centre, h.get("year"))
+        hit, how = find(h["surface"], h["conso"], h["ges"], h.get("dpe_date"), centre, department, h.get("year"))
         if hit:
             if hit.get("_geopoint"):
                 lat, lng = map(float, hit["_geopoint"].split(","))

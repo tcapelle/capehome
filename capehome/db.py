@@ -2,10 +2,10 @@ import json
 import sqlite3
 from datetime import datetime
 
-from .parse import dpe_letter, norm
-from .score import ROOT, quartier, town
+from .config import config
+from .parse import dpe_letter, slug
+from .score import quartier, town
 
-PATH = ROOT / "data" / "capehome.db"
 FIELDS = ["source", "source_id", "url", "title", "description", "price", "surface", "land", "rooms", "bedrooms", "dpe", "year",
           "lat", "lng", "geo", "district", "city", "agency", "private", "condition", "posted", "has_garden", "photos", "conso", "ges", "dpe_date", "detail_v"]
 DETAIL_VERSION = 2  # raise it to make the next refresh read every detail page again
@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS runs(source TEXT, at TEXT, ok INTEGER, found INTEGER,
 
 
 def connect(path=None):
-    path = path or PATH
+    path = path or config()["database"]
     if str(path) != ":memory:":
         path.parent.mkdir(exist_ok=True)
     c = sqlite3.connect(path, timeout=30)
@@ -139,7 +139,7 @@ def houses(c, cfg):
     history = {}
     for r in c.execute("SELECT * FROM prices ORDER BY at"):
         history.setdefault((r["source"], r["source_id"]), []).append([r["at"][:10], r["price"]])
-    out = []
+    out, communes = [], cfg["town"]["communes"]
     for h in c.execute("SELECT * FROM houses"):
         ls = groups.get(h["id"], [])
         for l in ls:
@@ -162,13 +162,13 @@ def houses(c, cfg):
         if cert:
             m.update({k: cert[k] for k in ("conso", "ges", "dpe_date", "dpe")})
         m["loc"] = {k: h[f"loc_{k}"] for k in LOC}
-        said = next((t for t in map(town, pool) if t), None) or (None if norm(m["city"]) == "chambery" else "ailleurs")
+        said = next((t for t in (town(l, cfg) for l in pool) if t), None) or (None if slug(m["city"]) in communes else "ailleurs")
         official = next((l["city"] for l in pool if l["source"] in OFFICIAL_TOWN), None)
         if m["loc"]["town"] or official:  # proven, whatever the ad claims
             m["loc"]["town"] = m["loc"]["town"] or official
-            m["place"], m["town"] = ("in" if norm(m["loc"]["town"]) in cfg["search"]["communes"] else "out"), m["loc"]["town"]
+            m["place"], m["town"] = ("in" if slug(m["loc"]["town"]) in communes else "out"), m["loc"]["town"]
         elif said:
-            m["place"], m["town"] = ("in" if said in cfg["search"]["communes"] else "out"), None if said == "ailleurs" else said.title()
+            m["place"], m["town"] = ("in" if said in communes else "out"), None if said == "ailleurs" else said.title()
         else:
             m["place"], m["town"] = "check", None
         first = [history[(l["source"], l["source_id"])][0] for l in ls if history.get((l["source"], l["source_id"]))]
@@ -182,7 +182,7 @@ def houses(c, cfg):
                  ads=[dict(source=l["source"], url=l["url"], price=l["price"], agency=l["agency"], private=bool(l["private"])) for l in pool])
         m["ad_position"] = {k: m[k] for k in ("lat", "lng", "geo")}
         m.update(score(m, cfg))
-        m["quartier"] = quartier(m["lat"], m["lng"]) if m["place"] == "in" else None
+        m["quartier"] = quartier(m["lat"], m["lng"], cfg) if m["place"] == "in" else None
         out.append(m)
     return sorted(out, key=lambda x: -x["score"])
 
@@ -197,7 +197,7 @@ def locate(c, cfg, again_after_days=3):
         l = h["loc"]
         if h["gone"] or l["status"] == "address" or (l["checked"] and l["checked"] > limit):
             continue
-        new = locate_house({**h, **h["ad_position"]}, centre)
+        new = locate_house({**h, **h["ad_position"]}, centre, cfg["town"]["department"]["code"])
         if l["status"] in ("probable", "seller") and new["status"] == "none":
             continue
         c.execute(f"UPDATE houses SET {','.join(f'loc_{k}=?' for k in LOC)} WHERE id=?", [new["status"], new["address"], new["town"], new["lat"], new["lng"], new["note"], now(), h["id"]])
