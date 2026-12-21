@@ -76,6 +76,7 @@ def find(surface, conso, ges, day, centre, year=None):
         hit, how = choose(rows, surface, conso, ges, True)
         if hit:
             return hit, how
+        return None, "no certificate with that date yet (the register can lag a few weeks)"  # a dated ad must match its date
     return choose(query(f"{box} AND surface_habitable_logement:[{surface - 3} TO {surface + 3}]", centre), surface, conso, ges, False, year)
 
 

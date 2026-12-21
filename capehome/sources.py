@@ -360,6 +360,88 @@ def notaires(web, known, departements=("73",), transactions=("VENTE", "VNI", "VA
             page += 1
 
 
+# --- Bien'ici (aggregator: most agencies and networks publish here) ---------
+def bienici(web, known, zone="-74386", communes=("chambery",), **opts):
+    """Its search feed gives everything, energy figures and a near-exact position included, so no detail page is read."""
+    start = 0
+    while True:
+        f = {"size": 100, "from": start, "filterType": "buy", "propertyType": ["house"], "zoneIdsByTypes": {"zoneIds": [zone]}, "onTheMarket": [True]}
+        r = json.loads(web.get("https://www.bienici.com/realEstateAds.json?filters=" + requests.utils.quote(json.dumps(f, separators=(",", ":")))))
+        for a in r["realEstateAds"]:
+            if a.get("newProperty") or norm(a.get("city")).replace(" ", "-") not in communes:
+                continue  # new-builds are plans, not houses
+            blur = a.get("blurInfo") or {}
+            pos = blur.get("position") or {}
+            d = dict(source_id=a["id"], url=f"https://www.bienici.com/annonce/vente/{norm(a.get('city')).replace(' ', '-')}/maison/" + (f"{a['roomsQuantity']}pieces/" if a.get("roomsQuantity") else "") + a["id"],
+                     title=a.get("title") or "Maison", description=html.unescape(re.sub(r"<br\s*/?>", "\n", a.get("description") or "")),
+                     price=a.get("price"), surface=to_int(a.get("surfaceArea")), land=to_int(a.get("landSurfaceArea")), rooms=a.get("roomsQuantity"),
+                     bedrooms=a.get("bedroomsQuantity"), year=a.get("yearOfConstruction"), city=a.get("city"), agency=a.get("accountDisplayName") or ("Mandataire indépendant" if a.get("accountType") == "mandatary" else None),
+                     private=a.get("accountType") == "particulier", has_garden=a.get("hasGarden"),
+                     conso=to_int(a.get("energyValue")), ges=to_int(a.get("greenhouseGazValue")), dpe=a.get("energyClassification") if a.get("energyClassification") in tuple("ABCDEFG") else None,
+                     dpe_date=a.get("energyPerformanceDiagnosticDate"), district=(a.get("district") or {}).get("libelle"),
+                     posted=None if (a.get("publicationDate") or "").startswith("1970") else (a.get("publicationDate") or "")[:10] or None,
+                     condition="travaux à prévoir" if a.get("workToDo") else None,
+                     photos=[p.get("url_photo") or p.get("url") for p in a.get("photos") or []][:20])
+            if pos.get("lat") and blur.get("radius", 999) <= 100:  # a 50 m disk is the street; bigger ones are only the area
+                d.update(lat=pos["lat"], lng=pos["lon"], geo="area")
+            yield fill(d, f"{d['title']}. {d['description']}") if d["description"] else d
+        start += 100
+        if start >= r.get("total", 0):
+            break
+
+
+# --- Figaro Immobilier (aggregator, includes networks that refuse scripts, e.g. Capifrance) ---
+def payload(page):
+    """Decode a Nuxt 3 page payload: one flat array where objects point to other entries by index."""
+    m = re.search(r'<script[^>]*id="__NUXT_DATA__"[^>]*>(.*?)</script>', page, re.S)
+    if not m:
+        raise ValueError("no Nuxt payload: the page layout changed or the site refused the request")
+    arr = json.loads(m.group(1))
+
+    def get(i, depth=0):
+        if not isinstance(i, int) or not 0 <= i < len(arr) or depth > 14:
+            return None
+        v = arr[i]
+        if isinstance(v, dict):
+            return {k: get(x, depth + 1) for k, x in v.items()}
+        if isinstance(v, list):
+            if v and isinstance(v[0], str) and v[0] in ("Reactive", "ShallowReactive", "Ref", "ShallowRef", "EmptyRef", "Date", "Set", "NuxtError"):
+                return get(v[1], depth + 1) if len(v) > 1 else None
+            return [get(x, depth + 1) for x in v]
+        return v
+    return arr, get
+
+
+def figaro(web, known, path="immobilier-vente-maison-chambery+73000", communes=("chambery",), **opts):
+    seen = set()
+    for page in range(1, 6):
+        arr, get = payload(web.get(f"https://immobilier.lefigaro.fr/annonces/{path}.html" + (f"?page={page}" if page > 1 else "")))
+        ads = [get(i) for i, v in enumerate(arr) if isinstance(v, dict) and "transmitter" in v and "price" in v and "area" in v]
+        fresh = [a for a in ads if a["id"] not in seen]
+        if not fresh:
+            break
+        for a in fresh:
+            seen.add(a["id"])
+            loc = a.get("location") or {}
+            city = re.sub(r"\s*\(.*\)$", "", loc.get("city") or "Chambéry")
+            if norm(city).replace(" ", "-") not in communes:
+                continue
+            dpe = a.get("dpe") or {}
+            client = a.get("client") or {}
+            d = dict(source_id=a["id"], url=a.get("recordLink") or f"https://immobilier.lefigaro.fr/annonces/annonce-{a['id']}.html",
+                     title=a.get("title") or f"Maison {a.get('roomCountLabel') or ''} {a.get('area') or ''} m²".strip(),
+                     description=a.get("description") or a.get("descriptionSeo"), price=to_int(a.get("price")), surface=to_int(a.get("area")),
+                     land=to_int(a.get("areaGround")), rooms=to_int(a.get("roomCount")), bedrooms=a.get("bedRoomCount"), city=city,
+                     agency=client.get("brandName") or client.get("name"), conso=to_int(dpe.get("energy")) or None, ges=to_int(dpe.get("ges")) if dpe.get("energy") else None,
+                     dpe=dpe.get("energyCategory") if dpe.get("energyCategory") in tuple("ABCDEFG") else None, district=loc.get("district"), posted=(a.get("firstPublicationDate") or "")[:10] or None,
+                     photos=[(p.get("url") or {}).get("medium") for p in (a.get("images") or {}).get("photos") or [] if p.get("url")][:20])
+            if loc.get("latitude") and not loc.get("isAiDistrict"):
+                d.update(lat=loc["latitude"], lng=loc["longitude"], geo="area")
+            yield fill(d, d["description"] or "")
+        if len(ads) < 20:
+            break
+
+
 SOURCES = {"Castel": castel, "LeSiteImmo": lesiteimmo, "Laforêt": laforet, "Square Habitat": squarehabitat,
-           "FNAIM": fnaim, "Espaces Atypiques": espaces_atypiques, "Barnes": barnes, "Orpi": orpi, "Notaires de France": notaires}
+           "FNAIM": fnaim, "Espaces Atypiques": espaces_atypiques, "Barnes": barnes, "Orpi": orpi, "Notaires de France": notaires, "Bien'ici": bienici, "Figaro Immobilier": figaro}
 READERS = {f.__name__: f for f in SOURCES.values()}

@@ -54,6 +54,8 @@ def same_house(a, b):
         return False
     if abs(a["surface"] - b["surface"]) > 2 or abs(a["price"] - b["price"]) / max(a["price"], b["price"]) > .07:
         return False
+    if a["conso"] and a["conso"] == b["conso"] and a["ges"] == b["ges"]:
+        return True  # identical energy certificate figures: agencies count rooms differently, the certificate does not lie
     if a["land"] and b["land"] and abs(a["land"] - b["land"]) > max(10, .05 * a["land"]):
         return False
     if a["rooms"] and b["rooms"] and abs(a["rooms"] - b["rooms"]) > 1:
@@ -93,6 +95,28 @@ def save(c, source, items, complete=True):
     c.execute("INSERT INTO runs VALUES(?,?,1,?,?,NULL)", (source, t, len(seen), added))
     c.commit()
     return len(seen), added
+
+
+def merge_duplicates(c):
+    """Join houses that turned out to be the same one (e.g. once a portal gave the energy figures). Keeps the older record."""
+    rows = [dict(r) for r in c.execute("SELECT * FROM listings ORDER BY house_id")]
+    joined = 0
+    for i, a in enumerate(rows):
+        for b in rows[i + 1:]:
+            if a["house_id"] != b["house_id"] and same_house(a, b) and a["conso"]:
+                keep, drop = sorted((a["house_id"], b["house_id"]))
+                k, d = (c.execute("SELECT * FROM houses WHERE id=?", (x,)).fetchone() for x in (keep, drop))
+                c.execute("""UPDATE houses SET status=?, notes=?, style_score=?, style_note=? WHERE id=?""",
+                          (k["status"] if k["status"] != "new" else d["status"], "\n".join(filter(None, [k["notes"], d["notes"]])),
+                           k["style_score"] if k["style_score"] is not None else d["style_score"], k["style_note"] or d["style_note"], keep))
+                c.execute("UPDATE listings SET house_id=? WHERE house_id=?", (keep, drop))
+                c.execute("DELETE FROM houses WHERE id=?", (drop,))
+                for r in rows:
+                    if r["house_id"] == drop:
+                        r["house_id"] = keep
+                joined += 1
+    c.commit()
+    return joined
 
 
 def failed(c, source, error):

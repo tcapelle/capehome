@@ -33,6 +33,16 @@ portals:
     options:
       departements: ["73"]
       transactions: [VENTE, VNI, VAE]   # classic sale, interactive sale (36h-immo), auction
+  - name: Bien'ici                     # aggregator: most local agencies, networks and independent agents
+    reader: bienici
+    url: https://www.bienici.com
+    delay: 2
+    options: {zone: "-74386"}           # Bien'ici's id for Chambéry
+  - name: Figaro Immobilier             # aggregator: also carries Capifrance, IAD, eXp, Propriétés Privées
+    reader: figaro
+    url: https://immobilier.lefigaro.fr
+    delay: 5
+    options: {path: immobilier-vente-maison-chambery+73000}
   - {name: Castel, reader: castel, url: https://castel-immobilier.fr}
   - {name: LeSiteImmo, reader: lesiteimmo, url: https://www.lesiteimmo.com}   # many local agencies
   - {name: Laforêt, reader: laforet, url: https://www.laforet.com}
@@ -46,5 +56,12 @@ portals:
 leboncoin:
   search_url: https://www.leboncoin.fr/recherche?category=9&locations=Chamb%C3%A9ry_73000&real_estate_type=1&owner_type=private
 
-# Sites that refuse automated reading. Listed so nobody wastes time on them; Capehome does not try.
-refused: [Foncia, Zimo, Capifrance, Optimhome, EtreProprio]
+# Sites that refuse automated reading (403 or a bot check). Capehome does not try them; their ads mostly
+# reach us through Bien'ici and Figaro Immobilier, which they publish to.
+refused: [Foncia, Zimo, Capifrance, Optimhome, EtreProprio, SeLoger, Logic-Immo, PAP]
+
+# Checked in December 2026 and left out, with the reason:
+#   Ouest-France Immo: its robots.txt forbids it.   ERA, Efficity: forbidden by robots.txt.
+#   IAD, SAFTI, Century 21, Nestenn, Guy Hoquet: their Chambéry ads already come through Bien'ici or Figaro.
+#   Avendrealouer: same group and listings as Figaro Immobilier.   Entreparticuliers, ParuVendu, Vivastreet: mostly
+#   copies of agency ads, few houses.   Green-Acres, Superimmo, immonot, Belles Demeures: no Chambéry search page found.

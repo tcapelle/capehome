@@ -34,6 +34,9 @@ def refresh(only=None):
             problems += 1
             db.failed(c, name, f"{type(e).__name__}: {e}")
             print(f"  FAIL {name:18} {type(e).__name__}: {e}")
+    joined = db.merge_duplicates(c)
+    if joined:
+        print(f"  ok   duplicates         {joined} houses joined")
     problems += locate(c)
     return problems
 

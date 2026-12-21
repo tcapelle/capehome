@@ -86,3 +86,12 @@ def test_every_sighting_is_kept():
 def test_every_portal_in_config_has_a_reader():
     from capehome.sources import READERS
     assert all(p["reader"] in READERS for p in CFG["portals"]) and CFG["portals"][0]["name"] == "Notaires de France"
+
+
+def test_same_certificate_means_same_house():
+    c = db.connect(":memory:")
+    db.save(c, "A", [ad(1, surface=173, rooms=10, conso=230, ges=51)])
+    db.save(c, "B", [ad(2, surface=173, rooms=7, conso=230, ges=51)])
+    assert len(db.houses(c, CFG)) == 1
+    c.execute("UPDATE listings SET house_id=99 WHERE source='B'"); c.execute("INSERT INTO houses(id, first_seen, status) VALUES(99, '', 'shortlist')")
+    assert db.merge_duplicates(c) == 1 and [h["status"] for h in db.houses(c, CFG)] == ["shortlist"]

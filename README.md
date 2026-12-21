@@ -14,7 +14,10 @@ uv run pytest
 ```
 
 - **config.yaml**: budget, works cost per m², weights, towns, and the list of portals to read (turn one off with `enabled: false`). **taste.md**: what "looks nice" means.
-- **Sources**: Castel, LeSiteImmo (many agencies), Laforêt, Square Habitat, FNAIM, Espaces Atypiques, Barnes, Orpi.
+- **Sources** (see `portals` in config.yaml): Notaires de France, Bien'ici and Figaro Immobilier (aggregators that also
+  carry networks which block scripts, such as Capifrance), Castel, LeSiteImmo, Laforêt, Square Habitat, FNAIM,
+  Espaces Atypiques, Barnes, Orpi. config.yaml also lists the portals that were checked and left out, and why.
+  Houses with identical energy-certificate figures are merged even when agencies disagree on the room count.
   One request per second; detail pages are read once. Foncia, Zimo, Capifrance, Optimhome and
   EtreProprio refuse automated access, so they are left alone.
 - **History**: every refresh adds one row per ad seen to the `sightings` table of `data/capehome.db` (price changes are
