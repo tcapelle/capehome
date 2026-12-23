@@ -10,6 +10,8 @@ Then it ranks houses on location, garden, total project cost (price + notary + w
 
 ![The Capehome dashboard: houses really in Chambéry, with price, size, garden, project cost and a match score](docs/dashboard.jpg)
 
+*The houses in this picture are invented.*
+
 ## Get started
 
 You need [uv](https://docs.astral.sh/uv/). Then:

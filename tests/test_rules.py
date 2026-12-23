@@ -75,7 +75,7 @@ def test_merge_history_and_disappearance():
 
 def test_official_neighbourhoods():
     from capehome.score import quartier
-    assert quartier(45.58139, 5.88116, CFG) == "Bissy"  # Rue de la Dent de Rossane
+    assert quartier(45.5764, 5.8925, CFG) == "Bissy"
     assert quartier(45.5666, 5.9229, CFG) == "Centre-ville" and quartier(45.55735, 5.9110, CFG) is None  # Jacob-Bellecombette
 
 
