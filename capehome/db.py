@@ -1,16 +1,18 @@
 import json
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from .config import config
 from .parse import dpe_letter, slug
+from .photos import gallery, read_all
 from .score import quartier, town
 
 FIELDS = ["source", "source_id", "url", "title", "description", "price", "surface", "land", "rooms", "bedrooms", "dpe", "year",
           "lat", "lng", "geo", "district", "city", "agency", "private", "condition", "posted", "has_garden", "photos", "conso", "ges", "dpe_date", "detail_v"]
-DETAIL_VERSION = 2  # raise it to make the next refresh read every detail page again
+DETAIL_VERSION = 3  # raise it to make the next refresh read every detail page again
 OFFICIAL_TOWN = {"Notaires de France"}  # portals whose town comes from an official register, not the seller
-LOC = ["status", "address", "town", "lat", "lng", "note", "checked"]
+LOC = ["status", "address", "town", "lat", "lng", "note", "checked", "clues"]
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS houses(id INTEGER PRIMARY KEY, first_seen TEXT, status TEXT DEFAULT 'new', notes TEXT DEFAULT '',
   style_score REAL, style_note TEXT);
@@ -20,6 +22,8 @@ CREATE TABLE IF NOT EXISTS prices(source TEXT, source_id TEXT, price INTEGER, at
 -- one row each time a refresh sees an ad: the material for price-history charts
 CREATE TABLE IF NOT EXISTS sightings(source TEXT, source_id TEXT, at TEXT, price INTEGER);
 CREATE INDEX IF NOT EXISTS sightings_ad ON sightings(source, source_id);
+-- what each picture looks like, to show it once even when five agencies post it
+CREATE TABLE IF NOT EXISTS photos(url TEXT PRIMARY KEY, print TEXT, width INTEGER, height INTEGER);
 CREATE TABLE IF NOT EXISTS runs(source TEXT, at TEXT, ok INTEGER, found INTEGER, added INTEGER, error TEXT);
 """
 
@@ -139,6 +143,7 @@ def houses(c, cfg):
     history = {}
     for r in c.execute("SELECT * FROM prices ORDER BY at"):
         history.setdefault((r["source"], r["source_id"]), []).append([r["at"][:10], r["price"]])
+    prints = {r["url"]: (r["print"], r["width"], r["height"]) for r in c.execute("SELECT * FROM photos")}
     out, communes = [], cfg["town"]["communes"]
     for h in c.execute("SELECT * FROM houses"):
         ls = groups.get(h["id"], [])
@@ -157,7 +162,8 @@ def houses(c, cfg):
         m.update({k: located[k] if located else None for k in ("lat", "lng", "geo")})
         m["price"] = min(l["price"] for l in pool if l["price"])
         m["description"] = max((l["description"] or "" for l in pool), key=len)
-        m["photos"] = max((l["photos"] for l in pool), key=len)
+        by_photos = sorted(ls, key=lambda l: (bool(l["gone_at"]), -len(l["photos"])))
+        m["photos"] = gallery([(l["source"], l["photos"]) for l in by_photos], prints)
         cert = next((l for l in pool if l["conso"] and l["dpe_date"]), None) or next((l for l in pool if l["conso"]), None)
         if cert:
             m.update({k: cert[k] for k in ("conso", "ges", "dpe_date", "dpe")})
@@ -176,7 +182,7 @@ def houses(c, cfg):
         m["listed_since"] = min([l["posted"][:10] for l in ls if l["posted"]] + [h["first_seen"][:10]])
         m["days_listed"] = (datetime.now() - datetime.fromisoformat(m["listed_since"])).days
         best = max((history.get((l["source"], l["source_id"]), []) for l in pool), key=len)
-        m.update(id=h["id"], first_seen=h["first_seen"], status=h["status"], notes=h["notes"], style_score=h["style_score"],
+        m.update(id=h["id"], first_seen=h["first_seen"], last_seen=max(l["last_seen"] for l in pool), status=h["status"], notes=h["notes"], style_score=h["style_score"],
                  style_note=h["style_note"], private=any(l["private"] for l in pool), gone=not live, price_history=best,
                  price_drop=max(0, best[0][1] - best[-1][1]) if best else 0,
                  ads=[dict(source=l["source"], url=l["url"], price=l["price"], agency=l["agency"], private=bool(l["private"])) for l in pool])
@@ -188,22 +194,46 @@ def houses(c, cfg):
 
 
 def locate(c, cfg, again_after_days=3):
-    """Look up the real position of every house not settled yet. New certificates reach the register with a delay, so retry."""
+    """Look up the real position of every house not settled yet: again after a few days (new certificates reach the
+    register with a delay), and at once when an ad brought a new clue."""
     from datetime import timedelta
-    from .register import locate_house
+    from .register import VERSION, locate_house
     limit, done = (datetime.now() - timedelta(days=again_after_days)).isoformat(), 0
-    centre = (cfg["centre"]["lat"], cfg["centre"]["lng"])
+    centre, t = (cfg["centre"]["lat"], cfg["centre"]["lng"]), cfg["town"]
+    trust = {None: 0, "none": 0, "street": 1, "probable": 2, "seller": 2, "address": 3}
+    todo = []
     for h in houses(c, cfg):
-        l = h["loc"]
-        if h["gone"] or l["status"] == "address" or (l["checked"] and l["checked"] > limit):
-            continue
-        new = locate_house({**h, **h["ad_position"]}, centre, cfg["town"]["department"]["code"])
-        if l["status"] in ("probable", "seller") and new["status"] == "none":
-            continue
-        c.execute(f"UPDATE houses SET {','.join(f'loc_{k}=?' for k in LOC)} WHERE id=?", [new["status"], new["address"], new["town"], new["lat"], new["lng"], new["note"], now(), h["id"]])
-        c.commit()
-        done += 1
+        l, pin = h["loc"], h["ad_position"]
+        known = json.dumps([VERSION, *(h[k] for k in ("surface", "land", "conso", "ges", "dpe_date", "dpe", "year")), pin["lat"], pin["lng"]])
+        if not (h["gone"] or l["status"] == "address" or (l["checked"] and l["checked"] > limit and l["clues"] == known)):
+            todo.append((h, known))
+    # plots and streets are only searched in the town itself, so skip that for a house the ad places elsewhere
+    look = lambda x: locate_house({**x[0], **x[0]["ad_position"], "around": (x[0]["lat"], x[0]["lng"]) if x[0]["precision"] == "district" else None}, centre, t["department"]["code"], t["insee"] if x[0]["place"] != "out" else None, t["name"])
+    with ThreadPoolExecutor(3) as pool:
+        for (h, known), new in zip(todo, pool.map(look, todo)):
+            if trust[new["status"]] < trust[h["loc"]["status"]]:  # never trade a better position for a weaker one
+                new = h["loc"]
+            c.execute(f"UPDATE houses SET {','.join(f'loc_{k}=?' for k in LOC)} WHERE id=?",
+                      [*(new[k] for k in ("status", "address", "town", "lat", "lng", "note")), now(), known, h["id"]])
+            c.commit()
+            done += 1
     return done
+
+
+def read_photos(c, cfg):
+    """Look once at each picture of the houses advertised several times, so the gallery can drop the copies."""
+    wanted = {h["id"] for h in houses(c, cfg) if h["place"] != "out" and h["status"] != "rejected" and not h["gone"]}
+    known, urls = {r["url"] for r in c.execute("SELECT url FROM photos")}, {}
+    for r in c.execute("SELECT house_id, photos FROM listings WHERE photos IS NOT NULL"):
+        if r["house_id"] in wanted:
+            urls.setdefault(r["house_id"], []).append(json.loads(r["photos"]))
+    todo = list(dict.fromkeys(u for ads in urls.values() if len(ads) > 1 for ad in ads for u in ad if u not in known))
+    done = 0
+    for row in read_all(todo):
+        c.execute("INSERT OR REPLACE INTO photos VALUES(?,?,?,?)", row)
+        c.commit()  # keep what was read if the run is interrupted
+        done += 1
+    return done, len(todo)
 
 
 def timeline(c, house_id):

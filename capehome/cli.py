@@ -39,6 +39,8 @@ def refresh(only=None):
     if joined:
         print(f"  ok   duplicates         {joined} houses joined")
     problems += locate(c)
+    read, todo = db.read_photos(c, cfg)
+    print(f"  ok   photos             {read} of {todo} new pictures compared")
     return problems
 
 
@@ -66,7 +68,7 @@ def review():
         pen = ImageDraw.Draw(sheet)
         for row, h in enumerate(todo[n:n + 4]):
             pen.text((8, row * 330 + 6), f"HOUSE {h['id']}  {h['price']} EUR  {h['surface']} m2  land {h['land']}  {h['year'] or ''}  {strip_accents(h['district'])}", fill="black", font_size=18)
-            for col, url in enumerate(h["photos"][:4]):
+            for col, url in enumerate(p["url"] for p in h["photos"][:4]):
                 try:
                     r = requests.get(url, headers={"User-Agent": UA}, timeout=30)
                     r.raise_for_status()
@@ -95,6 +97,8 @@ def report(hours):
     if not new and not dropped:
         print("Nothing new.")
     for r in c.execute("SELECT source, at, ok, error FROM runs r WHERE at=(SELECT max(at) FROM runs WHERE source=r.source) AND (ok=0 OR at<?) GROUP BY source", (since,)):
+        if r["source"] in config().get("refused", []):
+            continue
         print(f"PROBLEM | {r['source']} | last tried {r['at']} | {r['error'] or 'not refreshed recently'}")
 
 
@@ -120,6 +124,7 @@ def main():
         found, added = db.save(db.connect(), "leboncoin", leboncoin(payload), complete=len(payload["ads"]) >= payload["total"])
         print(f"leboncoin: {found} ads, {added} new")
         locate(db.connect())
+        db.read_photos(db.connect(), config())
     elif a.cmd == "review":
         review()
     elif a.cmd == "style":

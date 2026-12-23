@@ -29,7 +29,8 @@ def town(d, cfg):
     title, desc = norm(d.get("title")), norm(d.get("description"))
     title = re.sub(r"(?:limite|proche|pres de|vers)\s+(?:" + towns + ")", " ", title)
     m = (re.search(rf"\b({towns})\b", title)
-         or re.search(rf"(?:situee?s?|implantee?|hauteurs|commune|vous propose)\s*:?\s*(?:(?:a|au|aux|de|sur|dans)\s+)*({towns})\b", desc))
+         or re.search(rf"(?:situee?s?|implantee?|hauteurs|commune|vous propose)\s*:?\s*(?:(?:a|au|aux|de|sur|dans)\s+)*({towns})\b", desc)
+         or re.match(rf"\W*secteur ({towns})\b", desc))
     if not m and d.get("district"):
         m = re.fullmatch(rf"({towns})", norm(d["district"]))
     return m.group(1).replace(" ", "-") if m else None

@@ -84,7 +84,7 @@ def castel(web, known, town, **opts):
             val = lambda c: to_int(li.select_one(c).get_text() if li.select_one(c) else None)
             d = dict(source_id=pid, url=url, city=town["name"], agency="Castel Immobilier",
                      price=val("li.price"), rooms=val("li.room"), surface=val("li.area"),
-                     photos=uniq(i.get("data-src") for i in li.select("img"))[:12])
+                     photos=uniq(i.get("data-src") for i in li.select("img")))
             if pid not in known:
                 page_html = web.get(url)
                 t = soup_text(page_html)
@@ -147,7 +147,7 @@ def lesiteimmo(web, known, town, **opts):
                 n = nuxt(web.get(a["url"]))
                 ex = n.get("extras") or {}
                 d["description"] = (n.get("description") or {}).get("fr") or a.get("description")
-                d["photos"] = [p["url"] for p in n.get("photos") or []][:12]
+                d["photos"] = [p["url"] for p in n.get("photos") or []]
                 d["dpe"] = ex.get("dpe_conso_en_lettre")
                 d["conso"], d["ges"], d["dpe_date"] = ex.get("dpe_conso_en"), ex.get("dpe_ges"), ex.get("dpe_date")
                 d["district"] = ex.get("quartier")
@@ -182,7 +182,7 @@ def laforet(web, known, town, **opts):
             x = soup_text(p)
             d["description"] = between(x, " Description ", "Honoraires à la charge", "Mentions légales")
             d["year"] = to_int(first(r"Ann\. const\. : (\d{4})", x))
-            d["photos"] = uniq(re.findall(r'https://laforetbusiness[^"\s&]+?\.jpg', p))[:12]
+            d["photos"] = uniq(re.findall(r'https://laforetbusiness[^"\s&]+?\.jpg', p))
             m = re.search(r'lat&quot;:([\d.]+),&quot;lng&quot;:([\d.]+)', p)
             if m:
                 d["lat"], d["lng"], d["geo"] = float(m[1]), float(m[2]), "area"
@@ -200,12 +200,12 @@ def squarehabitat(web, known, town, **opts):
         field = lambda k: first(rf'"{k}":"?([^",}}]+)', p)
         desc = first(r'"texteAnnonce":"((?:[^"\\]|\\.)*)"', p)
         desc = re.sub(r"<[^>]+>", " ", json.loads(f'"{desc}"')) if desc else ""
-        ids = uniq(re.findall(r'"type":"Photo"[^}]*?"externalId":"([0-9a-f-]{36})"', p))
+        ids = uniq(re.findall(r'"type":"Photo"[^}]*?"externalId":"([0-9a-f-]{36})"', between(p, '"medias":[', "]")))  # the first list; later ones are other houses
         d = dict(source_id=href.rsplit("/", 1)[1], url=base + href, city=town["name"], agency="Square Habitat",
                  title=f"Maison {field('nbPieces')} pièces {field('surfaceHabitable')} m²", description=desc,
                  price=to_int(field("prixVente")), surface=to_int(field("surfaceHabitable")), rooms=to_int(field("nbPieces")),
                  bedrooms=to_int(field("nbChambres")), dpe=field("dpeLettre"), year=to_int(field("anneeConstruction")),
-                 photos=[f"{base}/medias/biens/m/{i}.webp" for i in ids][:12])
+                 photos=[f"{base}/medias/biens/m/{i}.webp" for i in ids])
         d["conso"], d["ges"], d["dpe_date"] = to_int(field("dpeConsommation")), to_int(field("dpeEmission")), (field("dpeDate") or "")[:10] or None
         if field("latitude"):
             m = re.search(r'"localisationInfos":\{"longitude":([\d.]+),"latitude":([\d.]+)', p)
@@ -233,7 +233,7 @@ def fnaim(web, known, town, **opts):
             x = soup_text(p)
             d["description"] = between(x, "Description du bien", "Caractéristiques du bien", "Etat des risques")
             carac = between(x, "Caractéristiques du bien", "Localisation du bien")
-            d["photos"] = uniq(re.findall(r'https://imagesv2\.fnaim\.fr/images\d/img/[0-9a-f]+\.jpg', p))[:12]
+            d["photos"] = uniq(re.findall(r'https://imagesv2\.fnaim\.fr/images\d/img/[0-9a-f]+\.jpg', p))
             energy(d, between(x, "Consommation énergétique", "Plus d'info"))
             fill(d, carac + " " + d["description"])
         yield d
@@ -262,7 +262,7 @@ def espaces_atypiques(web, known, town, **opts):
                      price=to_int(first(r"Prix de vente ([\d\s\u00a0\u202f]+)€", x)), surface=to_int(first(r"Surface (\d+) m", x)),
                      rooms=to_int(first(r"(\d+) pièces", x)), bedrooms=to_int(first(r"Chambres (\d+)", x)),
                      land=to_int(first(r"Terrain (\d+) m", x)), description=between(x, "€ ", "RÉF."),
-                     photos=uniq(re.findall(r'https://www\.espaces-atypiques\.com/wp-content/uploads/\d+/[^"\s]+?\.jpg', p))[:12])
+                     photos=uniq(re.findall(r'https://www\.espaces-atypiques\.com/wp-content/uploads/\d+/[^"\s]+?\.jpg', p)))
             if m:
                 d["lat"], d["lng"], d["geo"] = float(m[1]), float(m[2]), "area"
             energy(d, between(x, "Consommation énergie primaire", "Dont émissions"))
@@ -286,7 +286,7 @@ def barnes(web, known, town, **opts):
                  title=title,
                  price=to_int(first(r"([\d\s\u00a0\u202f]{6,})\s*€", main)), surface=to_int(first(r"(\d+)\s*m²", x)),
                  bedrooms=to_int(first(r"chambres?\s*:?\s*(\d+)", main)), description=between(main, "informations ", "Les informations sur les risques", "Voir nos honoraires")[:4000],
-                 photos=uniq(re.findall(r'https://www\.barnes-montblanc\.com/uploads/accommodations/\d+/pictures/\d+/show\.jpg', p))[:12])
+                 photos=uniq(re.findall(r'https://www\.barnes-montblanc\.com/uploads/accommodations/\d+/pictures/\d+/show\.jpg', p)))
         yield fill(d, main)
 
 
@@ -302,7 +302,7 @@ def orpi(web, known, town, **opts):
         d = dict(source_id=first(town["postcode"] + r"-(.+?)/?$", href), url=base + href, city=town["name"], agency="Orpi",
                  title=x[:100], price=to_int(first(r"([\d\s\u00a0\u202f]{6,})\s*€", x)),
                  surface=to_int(first(r"(\d+)(?:,\d+)?\s*m", x)), rooms=to_int(first(r"(\d+) pièces", x)),
-                 description=x[:4000], photos=uniq(html.unescape(u) for u in re.findall(r'https://[^"\s]*cloudimg\.io/[^"\s]+', p))[:8])
+                 description=x[:4000], photos=uniq(html.unescape(u) for u in re.findall(r'https://[^"\s]*cloudimg\.io/[^"\s]+', p)))
         yield fill(d, x)
 
 
@@ -353,7 +353,7 @@ def notaires(web, known, town, transactions=("VENTE", "VNI", "VAE"), departement
                              dpe=m.get("consommationClasse"), dpe_date=m.get("dateRealisationDpe"), condition=STATE.get(m.get("etat")),
                              district=None if (m.get("quartierNom") or "").startswith("PROCHE") else (m.get("quartierNom") or "").title() or None,
                              land=m.get("surfaceTerrain") or d["land"], surface=to_int(m.get("surfaceHabitable")) or d["surface"],
-                             photos=[p["urlHighestResolution"] for p in v.get("multimedias", []) if p.get("urlHighestResolution")][:20] or d["photos"])
+                             photos=[p["urlHighestResolution"] for p in v.get("multimedias", []) if p.get("urlHighestResolution")] or d["photos"])
                     if desc:
                         fill(d, desc)
                 yield d
@@ -385,7 +385,7 @@ def bienici(web, known, town, zone=None, **opts):
                      dpe_date=a.get("energyPerformanceDiagnosticDate"), district=(a.get("district") or {}).get("libelle"),
                      posted=None if (a.get("publicationDate") or "").startswith("1970") else (a.get("publicationDate") or "")[:10] or None,
                      condition="travaux à prévoir" if a.get("workToDo") else None,
-                     photos=[p.get("url_photo") or p.get("url") for p in a.get("photos") or []][:20])
+                     photos=[p.get("url_photo") or p.get("url") for p in a.get("photos") or []])
             if pos.get("lat") and blur.get("radius", 999) <= 100:  # a 50 m disk is the street; bigger ones are only the area
                 d.update(lat=pos["lat"], lng=pos["lon"], geo="area")
             yield fill(d, f"{d['title']}. {d['description']}") if d["description"] else d
@@ -439,7 +439,7 @@ def figaro(web, known, town, path=None, **opts):
                      land=to_int(a.get("areaGround")), rooms=to_int(a.get("roomCount")), bedrooms=a.get("bedRoomCount"), city=city,
                      agency=client.get("brandName") or client.get("name"), conso=to_int(dpe.get("energy")) or None, ges=to_int(dpe.get("ges")) if dpe.get("energy") else None,
                      dpe=dpe.get("energyCategory") if dpe.get("energyCategory") in tuple("ABCDEFG") else None, district=loc.get("district"), posted=(a.get("firstPublicationDate") or "")[:10] or None,
-                     photos=[(p.get("url") or {}).get("medium") for p in (a.get("images") or {}).get("photos") or [] if p.get("url")][:20])
+                     photos=[(p.get("url") or {}).get("medium") for p in (a.get("images") or {}).get("photos") or [] if p.get("url")])
             if loc.get("latitude") and not loc.get("isAiDistrict"):
                 d.update(lat=loc["latitude"], lng=loc["longitude"], geo="area")
             yield fill(d, d["description"] or "")

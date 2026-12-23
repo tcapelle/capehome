@@ -37,10 +37,6 @@ portals:
     reader: bienici
     url: https://www.bienici.com
     delay: 2
-  - name: Figaro Immobilier             # aggregator: also carries Capifrance, IAD, eXp, Propriétés Privées
-    reader: figaro
-    url: https://immobilier.lefigaro.fr
-    delay: 5
   - {name: LeSiteImmo, reader: lesiteimmo, url: https://www.lesiteimmo.com}   # many local agencies
   - {name: Laforêt, reader: laforet, url: https://www.laforet.com}
   - {name: Square Habitat, reader: squarehabitat, url: https://www.squarehabitat.fr}
@@ -51,8 +47,9 @@ portals:
 # leboncoin (private sellers): its search_url is in towns/<town>/town.yaml.
 
 # Sites that refuse automated reading (403 or a bot check). Capehome does not try them; their ads mostly
-# reach us through Bien'ici and Figaro Immobilier, which they publish to.
-refused: [Foncia, Zimo, Capifrance, Optimhome, EtreProprio, SeLoger, Logic-Immo, PAP]
+# reach us through Bien'ici, which they publish to. Figaro Immobilier worked once, then refused every check from
+# 21 to 23 December 2026. Its reader is kept: to try again, move it back to the portals (reader: figaro, delay: 5).
+refused: [Figaro Immobilier, Foncia, Zimo, Capifrance, Optimhome, EtreProprio, SeLoger, Logic-Immo, PAP]
 
 # Checked in December 2026 and left out, with the reason:
 #   Ouest-France Immo: its robots.txt forbids it.   ERA, Efficity: forbidden by robots.txt.

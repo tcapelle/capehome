@@ -122,3 +122,12 @@ def test_the_code_names_no_town():
     folder = Path(capehome.__file__).parent
     for f in [*folder.glob("*.py"), folder.parent / "web" / "index.html"]:
         assert not re.search(r"chamb[ée]ry|730\d\d", f.read_text(), re.I), f.name
+
+
+def test_a_house_keeps_the_date_it_was_last_confirmed():
+    c = db.connect(":memory:")
+    db.save(c, "A", [ad(1)])
+    db.save(c, "B", [ad(9)])
+    c.execute("UPDATE listings SET last_seen='2026-12-01T08:00:00' WHERE source='A'")
+    c.execute("UPDATE listings SET last_seen='2026-12-20T08:00:00' WHERE source='B'")
+    assert db.houses(c, CFG)[0]["last_seen"].startswith("2026-12-20")

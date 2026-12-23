@@ -38,7 +38,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, (ROOT / "web" / "index.html").read_bytes(), "text/html")
         if self.path == "/api/houses":
             cfg, c = config(), db.connect()
-            runs = [dict(r) for r in c.execute("SELECT source, at, ok, found, error FROM runs r WHERE rowid=(SELECT max(rowid) FROM runs WHERE source=r.source)")]
+            runs = [dict(r) for r in c.execute("SELECT source, at, ok, found, error FROM runs r WHERE rowid=(SELECT max(rowid) FROM runs WHERE source=r.source)") if r["source"] not in cfg.get("refused", [])]
             return self.reply(200, {"houses": db.houses(c, cfg), "runs": runs, "config": {k: cfg[k] for k in ("town", "centre", "budget", "weights")}, "quartiers": list(cfg["places"]["quartiers"]), "refreshing": busy.locked()})
         m = re.fullmatch(r"/api/house/(\d+)/history", self.path)
         if m:

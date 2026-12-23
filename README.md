@@ -26,11 +26,14 @@ On a Mac you can also double-click `Capehome.command`: it starts the dashboard a
 
 ## What you see
 
-- **Tabs**: In Chambéry, Shortlist, To visit, Location to check, Not in Chambéry, Rejected, Off the market.
-- **Filters**: within budget, no agency fees, under 1.5 km from the centre. Neighbourhood chips switch areas such as Bissy on and off.
+- **Lists**: In Chambéry, To check (location not proven), Shortlist and To visit. Not in Chambéry, Rejected and Off the market are under More.
+- **Filters**: within budget, no agency fees, under 1.5 km from the centre, and each neighbourhood on or off.
 - **Views**: cards, a sortable table, or a map.
-- **A house's page** has surface, land and DPE at the top, then the project cost, a price chart for every ad over
-  time, time on sale, €/m², the address and how sure we are of it, and links to Google Maps and Street View.
+- **New**: a red badge on houses Capehome had never seen before. It stays for a week, until the next weekly check.
+- **A house's page** starts with the photos, then price, project cost, size, garden, DPE, €/m² and time on sale. Below: the map
+  with Google Maps and Street View, a price chart for every ad, the description, your notes and the cost breakdown.
+- **Photos**: "All photos" opens one gallery with the pictures of every ad for that house. Copies posted by several agencies are
+  shown once, in the largest version. Click one to enlarge it, use the arrow keys to browse, or pick a single source.
 
 ## Commands
 
@@ -50,19 +53,26 @@ uv run pytest
 
 - **Sources**, in the `portals` list of config.yaml, plus local agencies in `towns/chambery/town.yaml`:
   - Notaires de France.
-  - Bien'ici and Figaro Immobilier. These aggregators also carry networks that block scripts, such as Capifrance.
+  - Bien'ici, an aggregator that carries many networks and local agencies.
   - Castel, LeSiteImmo, Laforêt, Square Habitat, FNAIM, Espaces Atypiques, Barnes, Orpi.
   - config.yaml also lists the portals that were checked and left out, and why. Sites that refuse automated access
-    (Foncia, SeLoger, PAP…) are left alone.
+    (Foncia, SeLoger, PAP, Figaro Immobilier…) are left alone.
   - Each site gets its own pause between requests, and detail pages are read once.
 - **Plain web requests, no browser.** Every portal except leboncoin is read with plain web requests.
 - **Real locations**: agencies file houses from other towns under "Chambéry", so the ad's town is ignored.
   - Each ad's energy figures are matched against the public ADEME register of energy certificates, which has
     addresses (`capehome/register.py`).
+  - When the figures leave a doubt, other clues settle it: the exact plot size in the land registry, the approximate pin
+    of the ad, the construction year, or a street named in the text. A doubtful match is shown as "probable".
+  - If nothing matches, the house's page lists the few plots in town with exactly that size, when there are any.
   - Houses are then sorted into "In Chambéry", "Not in Chambéry" or "Location to check".
-  - Unmatched houses are retried every 3 days.
+  - Unmatched houses are retried after 3 days, or at once when an ad gives a new clue.
   - Neighbourhoods are the official INSEE districts (`towns/chambery/quartiers.json`).
 - **Duplicates**: ads with the same energy-certificate figures count as one house, even when agencies disagree on the room count.
+- **Photo copies**: a picture found on several ads is recognised by a small fingerprint (`capehome/photos.py`). Only the
+  fingerprint is stored; the pictures themselves stay on the agencies' sites.
+- **Old ads**: when no portal has confirmed a house for a while, its page says when the ad was last seen, and after two weeks
+  its card does too: it may be sold.
 - **History**: every refresh records each ad's price in `data/capehome.db`, so each house's page can chart prices over time.
 - **leboncoin** covers private sellers (no agency fees). It needs a real browser:
   1. Open the `leboncoin.search_url` from `towns/chambery/town.yaml`.
