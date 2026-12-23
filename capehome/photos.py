@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 import requests
 from PIL import Image
 
-from .sources import UA
+from .portals.base import UA
 
 SAME = 10  # of 128 bits; the same picture resized or recompressed differs by a few
 

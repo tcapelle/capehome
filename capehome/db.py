@@ -14,8 +14,10 @@ DETAIL_VERSION = 3  # raise it to make the next refresh read every detail page a
 OFFICIAL_TOWN = {"Notaires de France"}  # portals whose town comes from an official register, not the seller
 LOC = ["status", "address", "town", "lat", "lng", "note", "checked", "clues"]
 SCHEMA = f"""
-CREATE TABLE IF NOT EXISTS houses(id INTEGER PRIMARY KEY, first_seen TEXT, status TEXT DEFAULT 'new', notes TEXT DEFAULT '',
+CREATE TABLE IF NOT EXISTS houses(id INTEGER PRIMARY KEY, first_seen TEXT,
   style_score REAL, style_note TEXT);
+-- what the buyer decided. The dashboard only writes here; everything else is market data written by the refresh
+CREATE TABLE IF NOT EXISTS choices(house_id INTEGER PRIMARY KEY, status TEXT NOT NULL DEFAULT 'new', notes TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS listings({",".join(f'"{f}"' for f in FIELDS)}, house_id INTEGER REFERENCES houses(id),
   first_seen TEXT, last_seen TEXT, gone_at TEXT, PRIMARY KEY(source, source_id));
 CREATE TABLE IF NOT EXISTS prices(source TEXT, source_id TEXT, price INTEGER, at TEXT);
@@ -40,12 +42,26 @@ def connect(path=None):
         for col in cols:
             if col not in have:
                 c.execute(f'ALTER TABLE {table} ADD COLUMN "{col}"')
+    if "status" in {r["name"] for r in c.execute("PRAGMA table_info(houses)")}:  # databases from before choices had their own table
+        c.execute("""INSERT OR IGNORE INTO choices SELECT id, coalesce(status, 'new'), coalesce(notes, '') FROM houses
+                     WHERE coalesce(status, 'new') != 'new' OR coalesce(notes, '') != ''""")
+        for col in ("status", "notes"):
+            c.execute(f"ALTER TABLE houses DROP COLUMN {col}")
+        c.commit()
     if not c.execute("SELECT 1 FROM sightings LIMIT 1").fetchone():  # databases from before sightings were kept
         c.execute("INSERT INTO sightings SELECT source, source_id, at, price FROM prices")
         c.execute("""INSERT INTO sightings SELECT source, source_id, last_seen, price FROM listings
                      WHERE price IS NOT NULL AND last_seen > first_seen""")
         c.commit()
     return c
+
+
+def choose(c, house_id, **values):
+    """Save the buyer's status or notes for a house."""
+    c.execute("INSERT OR IGNORE INTO choices(house_id) VALUES(?)", (house_id,))
+    for k in values.keys() & {"status", "notes"}:
+        c.execute(f"UPDATE choices SET {k}=? WHERE house_id=?", (values[k], house_id))
+    c.commit()
 
 
 def now():
@@ -110,9 +126,14 @@ def merge_duplicates(c):
             if a["house_id"] != b["house_id"] and same_house(a, b) and a["conso"]:
                 keep, drop = sorted((a["house_id"], b["house_id"]))
                 k, d = (c.execute("SELECT * FROM houses WHERE id=?", (x,)).fetchone() for x in (keep, drop))
-                c.execute("""UPDATE houses SET status=?, notes=?, style_score=?, style_note=? WHERE id=?""",
-                          (k["status"] if k["status"] != "new" else d["status"], "\n".join(filter(None, [k["notes"], d["notes"]])),
-                           k["style_score"] if k["style_score"] is not None else d["style_score"], k["style_note"] or d["style_note"], keep))
+                mine = {r["house_id"]: r for r in c.execute("SELECT * FROM choices WHERE house_id IN (?,?)", (keep, drop))}
+                if drop in mine:
+                    ours, theirs = mine.get(keep), mine[drop]
+                    choose(c, keep, status=ours["status"] if ours and ours["status"] != "new" else theirs["status"],
+                           notes="\n".join(filter(None, [ours and ours["notes"], theirs["notes"]])))
+                    c.execute("DELETE FROM choices WHERE house_id=?", (drop,))
+                c.execute("""UPDATE houses SET style_score=?, style_note=? WHERE id=?""",
+                          (k["style_score"] if k["style_score"] is not None else d["style_score"], k["style_note"] or d["style_note"], keep))
                 c.execute("UPDATE listings SET house_id=? WHERE house_id=?", (keep, drop))
                 c.execute("DELETE FROM houses WHERE id=?", (drop,))
                 for r in rows:
@@ -145,7 +166,8 @@ def houses(c, cfg):
         history.setdefault((r["source"], r["source_id"]), []).append([r["at"][:10], r["price"]])
     prints = {r["url"]: (r["print"], r["width"], r["height"]) for r in c.execute("SELECT * FROM photos")}
     out, communes = [], cfg["town"]["communes"]
-    for h in c.execute("SELECT * FROM houses"):
+    for h in c.execute("""SELECT h.*, coalesce(m.status, 'new') status, coalesce(m.notes, '') notes
+                         FROM houses h LEFT JOIN choices m ON m.house_id = h.id"""):
         ls = groups.get(h["id"], [])
         for l in ls:
             l["photos"] = json.loads(l["photos"] or "[]")

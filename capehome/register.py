@@ -14,7 +14,7 @@ from datetime import date, timedelta
 import requests
 
 from .parse import dpe_letter, norm
-from .sources import UA
+from .portals.base import UA
 
 VERSION = 1  # raise it to make the next refresh look again for every house not settled yet
 API = "https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/lines"
@@ -185,7 +185,6 @@ def find_by_plot(h, insee, plot_list):
     """No energy match: a plot of exactly that size holding a certificate with the same floor area and class."""
     if not (h.get("surface") and h.get("dpe") and plot_list):
         return None
-    lats, lngs = [p[0][0] for p in plot_list], [p[0][1] for p in plot_list]
     rows = query(f"code_insee_ban:{insee} AND surface_habitable_logement:[{h['surface'] * .985:.1f} TO {h['surface'] * 1.015:.1f}]")
     fits = {}
     for r in rows:

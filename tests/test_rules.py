@@ -91,7 +91,7 @@ def test_every_sighting_is_kept():
 
 
 def test_every_portal_in_config_has_a_reader():
-    from capehome.sources import READERS
+    from capehome.portals import READERS
     assert all(p["reader"] in READERS for p in CFG["portals"]) and CFG["portals"][0]["name"] == "Notaires de France"
 
 
@@ -100,8 +100,9 @@ def test_same_certificate_means_same_house():
     db.save(c, "A", [ad(1, surface=173, rooms=10, conso=230, ges=51)])
     db.save(c, "B", [ad(2, surface=173, rooms=7, conso=230, ges=51)])
     assert len(db.houses(c, CFG)) == 1
-    c.execute("UPDATE listings SET house_id=99 WHERE source='B'"); c.execute("INSERT INTO houses(id, first_seen, status) VALUES(99, '', 'shortlist')")
-    assert db.merge_duplicates(c) == 1 and [h["status"] for h in db.houses(c, CFG)] == ["shortlist"]
+    c.execute("UPDATE listings SET house_id=99 WHERE source='B'"); c.execute("INSERT INTO houses(id, first_seen) VALUES(99, '')")
+    db.choose(c, 99, status="shortlist", notes="call back")
+    assert db.merge_duplicates(c) == 1 and [(h["status"], h["notes"]) for h in db.houses(c, CFG)] == [("shortlist", "call back")]
 
 
 def test_another_town_only_needs_its_folder():
@@ -120,7 +121,7 @@ def test_the_code_names_no_town():
     from pathlib import Path
     import capehome
     folder = Path(capehome.__file__).parent
-    for f in [*folder.glob("*.py"), folder.parent / "web" / "index.html"]:
+    for f in [*folder.rglob("*.py"), folder.parent / "web" / "index.html"]:
         assert not re.search(r"chamb[ée]ry|730\d\d", f.read_text(), re.I), f.name
 
 
@@ -131,3 +132,31 @@ def test_a_house_keeps_the_date_it_was_last_confirmed():
     c.execute("UPDATE listings SET last_seen='2026-12-01T08:00:00' WHERE source='A'")
     c.execute("UPDATE listings SET last_seen='2026-12-20T08:00:00' WHERE source='B'")
     assert db.houses(c, CFG)[0]["last_seen"].startswith("2026-12-20")
+
+
+def test_old_databases_keep_the_shortlist_and_notes(tmp_path):
+    import sqlite3
+    old = sqlite3.connect(tmp_path / "old.db")
+    old.execute("CREATE TABLE houses(id INTEGER PRIMARY KEY, first_seen TEXT, status TEXT DEFAULT 'new', notes TEXT DEFAULT '', style_score REAL, style_note TEXT)")
+    old.executemany("INSERT INTO houses(id, first_seen, status, notes) VALUES(?, '', ?, ?)", [(1, "shortlist", ""), (2, "new", "ask about the roof"), (3, "new", "")])
+    old.commit()
+    for _ in range(2):  # opening it again must change nothing
+        rows = [tuple(r) for r in db.connect(tmp_path / "old.db").execute("SELECT * FROM choices ORDER BY house_id")]
+        assert rows == [(1, "shortlist", ""), (2, "new", "ask about the roof")]
+
+
+def test_a_broken_portal_does_not_stop_the_others(monkeypatch, tmp_path, capsys):
+    from capehome import cli
+    def broken(web, known, town, **opts):
+        raise OSError("403")
+    monkeypatch.setattr(cli, "READERS", {"good": lambda web, known, town, **opts: iter([ad(1)]), "broken": broken})
+    portals = [{"name": n, "reader": r, "options": {}} for n, r in (("A", "broken"), ("B", "good"), ("C", "missing"))]
+    cfg = {**CFG, "portals": portals, "database": tmp_path / "x.db"}
+    monkeypatch.setattr(cli, "config", lambda: cfg)
+    monkeypatch.setattr(db, "config", lambda: cfg)
+    monkeypatch.setattr(db, "locate", lambda c, cfg: 0)
+    monkeypatch.setattr(db, "read_photos", lambda c, cfg: (0, 0))
+    assert cli.refresh() == 2
+    out = capsys.readouterr().out
+    assert "FAIL A" in out and "ok   B" in out and "no reader called 'missing'" in out
+    assert len(db.houses(db.connect(), cfg)) == 1

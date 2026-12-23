@@ -3,38 +3,48 @@ import io
 import json
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import db
 from .config import ROOT, config
 from .parse import strip_accents
-from .sources import READERS, UA, Web, leboncoin
+from .portals import READERS
+from .portals.base import UA, Web
+from .portals.leboncoin import leboncoin
+
+
+def read_portal(portal, known, town):
+    """All the ads of one portal, or the error that stopped it: one broken site must not stop the others."""
+    try:
+        fn = READERS.get(portal.get("reader"))
+        if not fn:
+            raise ValueError(f"no reader called {portal.get('reader')!r} in capehome/portals/")
+        return list(fn(Web(portal.get("delay", 1.0)), known, town=town, **portal["options"]))
+    except Exception as e:
+        return e
 
 
 def refresh(only=None):
     cfg, c, problems = config(), db.connect(), 0
-    for p in cfg["portals"]:
-        name = p["name"]
-        if (only and name not in only) or not p.get("enabled", True):
-            continue
-        fn, web = READERS.get(p.get("reader")), Web(p.get("delay", 1.0))
-        if not fn:
-            print(f"  FAIL {name:18} no reader called {p.get('reader')!r} in capehome/sources.py")
-            problems += 1
-            continue
-        known = {r[0] for r in c.execute("SELECT source_id FROM listings WHERE source=? AND gone_at IS NULL AND detail_v=?", (name, db.DETAIL_VERSION))}
-        had = c.execute("SELECT count(*) FROM listings WHERE source=? AND gone_at IS NULL", (name,)).fetchone()[0]
-        try:
-            items = list(fn(web, known, town=cfg["town"], **p["options"]))
-            bad = [i for i in items if not i.get("price") or not i.get("surface")]
-            if not items and had:
-                raise ValueError(f"returned nothing but had {had} ads before: the page may have changed")
-            found, added = db.save(c, name, items)
-            print(f"  ok   {name:18} {found:3} ads, {added} new" + (f"  ({len(bad)} without price or size)" if bad else ""))
-        except Exception as e:  # one broken site must not stop the others
-            problems += 1
-            db.failed(c, name, f"{type(e).__name__}: {e}")
-            print(f"  FAIL {name:18} {type(e).__name__}: {e}")
+    portals = [p for p in cfg["portals"] if p.get("enabled", True) and (not only or p["name"] in only)]
+    known = [{r[0] for r in c.execute("SELECT source_id FROM listings WHERE source=? AND gone_at IS NULL AND detail_v=?", (p["name"], db.DETAIL_VERSION))} for p in portals]
+    with ThreadPoolExecutor(4) as pool:  # different sites side by side; each one still gets its own pause between pages
+        for p, items in zip(portals, pool.map(read_portal, portals, known, [cfg["town"]] * len(portals))):
+            name = p["name"]
+            had = c.execute("SELECT count(*) FROM listings WHERE source=? AND gone_at IS NULL", (name,)).fetchone()[0]
+            try:
+                if isinstance(items, Exception):
+                    raise items
+                if not items and had:
+                    raise ValueError(f"returned nothing but had {had} ads before: the page may have changed")
+                bad = [i for i in items if not i.get("price") or not i.get("surface")]
+                found, added = db.save(c, name, items)
+                print(f"  ok   {name:18} {found:3} ads, {added} new" + (f"  ({len(bad)} without price or size)" if bad else ""), flush=True)
+            except Exception as e:
+                problems += 1
+                db.failed(c, name, f"{type(e).__name__}: {e}")
+                print(f"  FAIL {name:18} {type(e).__name__}: {e}", flush=True)
     joined = db.merge_duplicates(c)
     if joined:
         print(f"  ok   duplicates         {joined} houses joined")

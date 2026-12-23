@@ -58,10 +58,9 @@ class Handler(BaseHTTPRequestHandler):
         if not m or ("status" in body and body["status"] not in STATUSES):
             return self.reply(400, {"error": "bad request"})
         c = db.connect()
-        for k in ("status", "notes"):
-            if k in body:
-                c.execute(f"UPDATE houses SET {k}=? WHERE id=?", (str(body[k])[:5000], int(m[1])))
-        c.commit()
+        if not c.execute("SELECT 1 FROM houses WHERE id=?", (int(m[1]),)).fetchone():
+            return self.reply(404, {"error": "no such house"})
+        db.choose(c, int(m[1]), **{k: str(body[k])[:5000] for k in ("status", "notes") if k in body})
         self.reply(200, {"ok": True})
 
     def log_message(self, *a):

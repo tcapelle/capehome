@@ -23,7 +23,7 @@ works_per_m2:               # € per m² of living space
 weights: {location: 30, garden: 25, budget: 25, style: 20}   # sums to 100
 
 # Portals read on every refresh, in this order. Set enabled: false to skip one.
-# "reader" is the function in capehome/sources.py that understands that site; "options" are passed to it.
+# "reader" is the file in capehome/portals/ that understands that site; "options" are passed to it.
 # Web addresses are worked out from the town; a town can add options and local agencies in its town.yaml.
 # "delay" is the pause in seconds between two requests to the site (respect its robots.txt).
 portals:

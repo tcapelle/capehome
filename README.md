@@ -119,20 +119,20 @@ Each town has its own database, so two towns never mix.
 
 ### Adding a portal
 
-1. Write a function in `capehome/sources.py` with the signature `reader(web, known, town, **options)`.
+1. Add a file to `capehome/portals/`, e.g. `mysite.py`, with a function of the same name: `mysite(web, known, town, **options)`.
+   `castel.py` is a good example, and `base.py` has helpers for prices, plots and energy figures.
    - It should yield one dict per house, with `source_id`, `url`, `city`, `price`, `surface` and any other fields it
      can read: land, rooms, DPE, energy figures, photos, description.
    - Use `web.get(url)`: it sends Capehome's honest user agent and waits `delay` seconds between requests.
    - `town` holds the town's name, `slug`, `postcode`, `insee` code, `department`, `region` and `communes`. Build the
      address from it.
    - `known` holds the ids already saved, so skip their detail pages.
-2. Add it to `SOURCES` in that file.
-3. Add an entry to `portals` in config.yaml, or in the town's `town.yaml` for a local agency.
-4. Run `uv run capehome refresh --only "<name>"`.
+2. Add an entry to `portals` in config.yaml, or in the town's `town.yaml` for a local agency, with `reader: mysite`.
+3. Run `uv run capehome refresh --only "<name>"`.
 
 A portal that blocks scripts, asks for a captcha or forbids it in robots.txt goes in `refused`, not in `portals`.
 
 ## Data
 
-Everything is stored in `data/capehome.db`, which is not committed. Delete it to start over: the next `serve` reads
-all the portals again.
+Everything is stored in `data/capehome.db`, which is not committed. Your shortlist and notes are in their own table (`choices`); the rest
+is market data. Deleting the file starts over, and also deletes your shortlist, notes and price history.
